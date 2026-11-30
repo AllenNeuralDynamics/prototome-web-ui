@@ -1,6 +1,6 @@
 import type { ResourcesForContract } from "@/widgets/framework";
 import type { LassoData } from "@/types/lasso";
-import { Button, Grid, Group, Slider, Stack, Table, Text } from "@mantine/core";
+import { Button, Grid, Group, SimpleGrid, Slider, Stack, Table, Text} from "@mantine/core";
 import { LassoControlWidgetContract } from "./contract";
 
 const axes: Array<"X" | "Y" | "Z"> = ["X", "Y", "Z"];
@@ -9,8 +9,6 @@ const states = [
   { value: "midpoint", label: "Midpoint" },
   { value: "pickup", label: "Pickup" },
 ];
-// The button grid is four columns wide; pad each row of state buttons.
-const spareColumns = 4 - states.length;
 
 export type LassoControlWidgetProps = ResourcesForContract<
   typeof LassoControlWidgetContract
@@ -48,32 +46,31 @@ export const LassoControlWidgetView = ({
           <Text size="xs">{lassoData?.cycle_count}</Text>
         </Grid.Col>
 
-        {states.map((s) => (
-          <Grid.Col span={1} key={`move-${s.value}`}>
-            <Button
-              size="compact-xs"
-              fullWidth
-              onClick={() => moveToStatePosition.call({ state_name: s.value })}
-            >
-              Move To {s.label}
-            </Button>
-          </Grid.Col>
-        ))}
-        {/* Fill the rest of the row so the Store buttons stay aligned. */}
-        <Grid.Col span={spareColumns} />
-        {states.map((s) => (
-          <Grid.Col span={1} key={`store-${s.value}`}>
-            <Button
-              size="compact-xs"
-              fullWidth
-              onClick={() => storePosition.call({ condition: s.value })}
-            >
-              Store {s.label}
-            </Button>
-          </Grid.Col>
-        ))}
-        <Grid.Col span={spareColumns} />
       </Grid>
+
+      {/* One column per state, across the full width of the table below. */}
+      <SimpleGrid cols={states.length} spacing="xs" verticalSpacing="xs">
+        {states.map((s) => (
+          <Button
+            key={`move-${s.value}`}
+            size="compact-xs"
+            fullWidth
+            onClick={() => moveToStatePosition.call({ state_name: s.value })}
+          >
+            Move To {s.label}
+          </Button>
+        ))}
+        {states.map((s) => (
+          <Button
+            key={`store-${s.value}`}
+            size="compact-xs"
+            fullWidth
+            onClick={() => storePosition.call({ condition: s.value })}
+          >
+            Store {s.label}
+          </Button>
+        ))}
+      </SimpleGrid>
 
       <Table fz="xs" verticalSpacing={2} horizontalSpacing="xs">
         <Table.Thead>
