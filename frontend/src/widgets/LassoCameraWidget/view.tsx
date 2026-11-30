@@ -1,10 +1,62 @@
 import type { ResourcesForContract } from "@/widgets/framework";
-import { DrawableCamera } from "@/components/ui/DrawableCamera/DrawableCamera";
-import { useRoiStore } from "@/stores/roiStore";
-import { Button, Group, Select, Slider, Stack, Text } from "@mantine/core";
+import {
+  DrawableCamera,
+  type RoiBox,
+  type RoiRect,
+} from "@/components/ui/DrawableCamera/DrawableCamera";
+import {
+  Alert,
+  Button,
+  Group,
+  Select,
+  Slider,
+  Stack,
+  Text,
+} from "@mantine/core";
 import { useEffect, useState } from "react";
 import { LassoCameraWidgetContract } from "./contract";
 
+// Colors offered by "Toggle Color", as the backend's [r, g, b].
+const PALETTE: Array<[number, number, number]> = [
+  [46, 213, 115],
+  [255, 107, 107],
+  [84, 160, 255],
+  [255, 159, 67],
+  [165, 94, 234],
+];
+const DEFAULT_COLOR = "rgb(128, 128, 128)";
+
+type RoiFields = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+// The backend value is untyped, so keep only ROIs that have a full rectangle.
+const toRoiBox = (name: string, fields: RoiFields): RoiBox | null => {
+  const { left, top, width, height, color, shape, threshold } = fields;
+  if (
+    typeof left !== "number" ||
+    typeof top !== "number" ||
+    typeof width !== "number" ||
+    typeof height !== "number"
+  )
+    return null;
+  const rgb =
+    Array.isArray(color) &&
+    color.length === 3 &&
+    color.every((c) => typeof c === "number");
+  return {
+    id: name,
+    name,
+    left,
+    top,
+    width,
+    height,
+    color: rgb ? `rgb(${color.join(", ")})` : DEFAULT_COLOR,
+    shape: shape === "ellipse" ? "ellipse" : "rectangle",
+    threshold: typeof threshold === "number" ? threshold : null,
+  };
+};
 
 export type LassoCameraWidgetProps = ResourcesForContract<
   typeof LassoCameraWidgetContract
@@ -20,28 +72,34 @@ export const LassoCameraWidgetView = ({
   getExposure,
   getGain,
   getRois,
+  setRoi,
+  roiChanged,
   setExposure,
   setGain,
 }: LassoCameraWidgetProps) => {
   // Local state
   // -------------------------------
-  const roiData =
-    typeof getRois.data === "object" && getRois.data !== null
-      ? (getRois.data as Record<string, unknown>)
-      : {};
-  const listOfRois = Object.keys(roiData).map((id) => ({
-    id,
-    name: id,
-  }));
-
   const [exposureOverride, setExposureOverride] = useState<number | null>(null);
   const [gainOverride, setGainOverride] = useState<number | null>(null);
-  const [roiId, setRoiId] = useState<string>(listOfRois[0]?.id ?? "");
+  const [selectedRoi, setSelectedRoi] = useState<string>("");
+  // ROI changes received (or made here) since the last full fetch, by name.
+  const [liveRois, setLiveRois] = useState<Record<string, RoiFields>>({});
 
-  // Store state
+  // ROIs
   // -------------------------------
-  const { rois, selectedRoi, addRoi, updateRoi, setSelectedRoi } =
-    useRoiStore();
+  // getRois is the full picture at fetch time; liveRois holds later changes.
+  const fetchedRois: Record<string, RoiFields> = isRecord(getRois.data)
+    ? (getRois.data as Record<string, RoiFields>)
+    : {};
+  const roiNames = Object.keys(fetchedRois);
+  const rois = roiNames
+    .map((name) =>
+      toRoiBox(name, { ...fetchedRois[name], ...(liveRois[name] ?? {}) }),
+    )
+    .filter((box): box is RoiBox => box !== null);
+  const roiId = roiNames.includes(selectedRoi)
+    ? selectedRoi
+    : (roiNames[0] ?? "");
 
   // Derived values
   // -------------------------------
@@ -54,16 +112,32 @@ export const LassoCameraWidgetView = ({
 
   // Effects
   // -------------------------------
+  // Changes made while this page was closed were missed, and the cached
+  // answer may be up to a minute old: ask again every time the widget opens.
   useEffect(() => {
-    // Initialize ROIs once the backend data arrives, if none exist yet
-    if (rois.length > 0 || listOfRois.length === 0) return;
-    for (const r of listOfRois) {
-      addRoi({ id: r.id, name: r.name, colorIndex: 0, positions: null });
-    }
-    setRoiId(listOfRois[0].id);
-    setSelectedRoi(listOfRois[0].id);
+    getRois.refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listOfRois.length]); // run when ROI data first loads
+  }, []);
+
+  // A fresh fetch is the truth; drop the changes collected before it.
+  useEffect(() => {
+    setLiveRois({});
+  }, [getRois.data]);
+
+  // An ROI changed on the instrument (drawn in its GUI, or set by any client).
+  // The stream carries every window's ROIs; keep only the ones shown here.
+  useEffect(() => {
+    const message = roiChanged.data;
+    if (!Array.isArray(message)) return;
+    const [, name, fields] = message as unknown[];
+    if (typeof name !== "string" || !isRecord(fields)) return;
+    if (!isRecord(getRois.data) || !(name in getRois.data)) return;
+    setLiveRois((previous) => ({
+      ...previous,
+      [name]: { ...(previous[name] ?? {}), ...fields },
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roiChanged.data]);
 
   // Handlers
   // -------------------------------
@@ -77,14 +151,26 @@ export const LassoCameraWidgetView = ({
     setGain.call({ value });
   }
 
-  function handleROI(value: string) {
-    setRoiId(value);
-    setSelectedRoi(value);
+  // Show the change at once, then send it to the instrument. The instrument
+  // answers on the roiChanged stream; on failure, reload what it really has.
+  function updateRoi(name: string, fields: RoiFields) {
+    setLiveRois((previous) => ({
+      ...previous,
+      [name]: { ...(previous[name] ?? {}), ...fields },
+    }));
+    setRoi.callAsync({ roi_name: name, roi: fields }).catch(() => {
+      getRois.refetch();
+    });
+  }
+
+  function handleRoiDrawn(name: string, rect: RoiRect) {
+    updateRoi(name, { ...rect });
   }
 
   function handleToggleColor() {
-    const currentColorIndex = rois.find((r) => r.id === roiId)?.colorIndex || 0;
-    updateRoi(roiId, { colorIndex: currentColorIndex + 1 });
+    const current = rois.find((r) => r.id === roiId)?.color;
+    const index = PALETTE.findIndex((c) => `rgb(${c.join(", ")})` === current);
+    updateRoi(roiId, { color: PALETTE[(index + 1) % PALETTE.length] });
   }
 
   return (
@@ -108,10 +194,15 @@ export const LassoCameraWidgetView = ({
               }}
             />
           }
-          selectedRoi={selectedRoi}
-          onRoiStateChange={(id, newRoi) => updateRoi(id, newRoi)}
+          selectedRoi={roiId}
+          onRoiDrawn={handleRoiDrawn}
           rois={rois}
         />
+        {setRoi.error && (
+          <Alert color="red" title="ROI was not saved" p="xs">
+            {setRoi.error.message}
+          </Alert>
+        )}
         <Group justify="space-between" gap="xs">
           <Group gap="xs">
             <Button size="compact-xs" onClick={() => startLivestream.call({})}>
@@ -179,14 +270,18 @@ export const LassoCameraWidgetView = ({
           <Select
             size="xs"
             value={roiId}
-            data={listOfRois.map((roi) => ({ value: roi.id, label: roi.name }))}
+            data={roiNames}
             onChange={(value) => {
-              if (value !== null) handleROI(value);
+              if (value !== null) setSelectedRoi(value);
             }}
             clearable={false}
             allowDeselect={false}
           />
-          <Button size="compact-xs" onClick={handleToggleColor}>
+          <Button
+            size="compact-xs"
+            disabled={!roiId}
+            onClick={handleToggleColor}
+          >
             Toggle Color
           </Button>
         </Group>

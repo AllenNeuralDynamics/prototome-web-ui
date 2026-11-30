@@ -27,6 +27,8 @@
         "getExposure": "left_camera_lasso_get_exposure",
         "getGain": "left_camera_lasso_get_gain",
         "getRois": "left_lasso_get_roi",
+        "setRoi": "left_lasso_set_roi",
+        "roiChanged": "left_lasso_roi_changed",
         "setExposure": "left_camera_lasso_set_exposure",
         "setGain": "left_camera_lasso_set_gain"
       }
@@ -63,6 +65,8 @@
         "getExposure": "right_camera_lasso_get_exposure",
         "getGain": "right_camera_lasso_get_gain",
         "getRois": "right_lasso_get_roi",
+        "setRoi": "right_lasso_set_roi",
+        "roiChanged": "right_lasso_roi_changed",
         "setExposure": "right_camera_lasso_set_exposure",
         "setGain": "right_camera_lasso_set_gain"
       }
