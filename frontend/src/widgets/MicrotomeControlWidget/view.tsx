@@ -1,4 +1,6 @@
 import type { ResourcesForContract } from "@/widgets/framework";
+import { DrawableCamera } from "@/components/ui/DrawableCamera/DrawableCamera";
+import { useCameraRois } from "@/hooks/use-camera-rois";
 import { ControlRow } from "@/widgets/MicrotomeControlWidget/ControlRow";
 import "@/widgets/MicrotomeControlWidget/assets/rjsf-spacing.css";
 import {
@@ -9,6 +11,7 @@ import { getAxisColor } from "@/utils/colorGrabber";
 import type { PrototomeConfig } from "@/types/prototomeConfig";
 import type { AxisVariableMapping } from "@/types/configTypes";
 import {
+  Alert,
   Badge,
   Box,
   Button,
@@ -16,6 +19,7 @@ import {
   Divider,
   FileButton,
   Group,
+  Select,
   Slider,
   Stack,
   Text,
@@ -105,9 +109,25 @@ export const MicrotomeControlWidgetView = ({
   getGainStep,
   setExposure,
   setGain,
+  getRois,
+  setRoi,
+  roiChanged,
   stagePositions,
   getAxisTravelRanges,
 }: MicrotomeControlWidgetProps) => {
+  // ROIs of the microtome camera, shown over the feed. Nothing is selected
+  // at first, so a stray drag on the Home page cannot move an ROI.
+  const { rois, roiNames, redrawRoi } = useCameraRois(
+    getRois,
+    roiChanged,
+    setRoi,
+  );
+  const [selectedRoi, setSelectedRoi] = useState<string | null>(null);
+  const editedRoi =
+    selectedRoi !== null && roiNames.includes(selectedRoi)
+      ? selectedRoi
+      : undefined;
+
   // Local state
   // -------------------------------
   const [exposureOverride, setExposureOverride] = useState<number | null>(null);
@@ -261,16 +281,48 @@ export const MicrotomeControlWidgetView = ({
             className="bg-gray-50"
           >
             <Card.Section>
-              <video
-                ref={cameraVideoRef}
-                muted
-                autoPlay
-                playsInline
-                width={768}
-                height={576}
-                style={{ border: "1px solid black" }}
+              {/* Dragging redraws the ROI chosen below; with none chosen it does nothing. */}
+              <DrawableCamera
+                video={
+                  <video
+                    ref={cameraVideoRef}
+                    muted
+                    autoPlay
+                    playsInline
+                    width={768}
+                    height={576}
+                    style={{ display: "block", border: "1px solid black" }}
+                  />
+                }
+                rois={rois}
+                selectedRoi={editedRoi}
+                onRoiDrawn={redrawRoi}
               />
             </Card.Section>
+
+            {roiNames.length > 0 && (
+              <Group mt="sm" gap="xs">
+                <Text size="xs">Edit ROI:</Text>
+                <Select
+                  size="xs"
+                  placeholder="None (view only)"
+                  value={editedRoi ?? null}
+                  data={roiNames}
+                  onChange={setSelectedRoi}
+                  clearable
+                />
+                {editedRoi && (
+                  <Text size="xs" c="dimmed">
+                    Drag on the image to redraw it.
+                  </Text>
+                )}
+              </Group>
+            )}
+            {setRoi.error && (
+              <Alert color="red" title="ROI was not saved" p="xs" mt="xs">
+                {setRoi.error.message}
+              </Alert>
+            )}
 
             <Group mt="sm" mb="xs" gap="xs">
               <Button

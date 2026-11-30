@@ -55,6 +55,23 @@ export const MicrotomeControlWidgetContract = {
 
     // Camera
     cameraPrototome: { results: z.unknown(), kind: "video" },
+    // ROIs of the camera's window: { name: fields }, then live changes
+    // as [window, name, fields].
+    getRois: {
+      params: z.object({ window: z.string().nullable().optional() }),
+      results: z.record(z.string(), z.record(z.string(), z.unknown())),
+      kind: "data",
+    },
+    roiChanged: { results: z.unknown(), kind: "channel" },
+    // Partial update of one ROI, in camera image pixels.
+    setRoi: {
+      params: z.object({
+        roi_name: z.string(),
+        roi: z.record(z.string(), z.unknown()).nullable().optional(),
+      }),
+      results: z.record(z.string(), z.unknown()),
+      kind: "action",
+    },
     startLivestream: {
       params: z.object({}),
       results: z.unknown(),

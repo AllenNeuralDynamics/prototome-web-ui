@@ -1,9 +1,6 @@
 import type { ResourcesForContract } from "@/widgets/framework";
-import {
-  DrawableCamera,
-  type RoiBox,
-  type RoiRect,
-} from "@/components/ui/DrawableCamera/DrawableCamera";
+import { DrawableCamera } from "@/components/ui/DrawableCamera/DrawableCamera";
+import { useCameraRois } from "@/hooks/use-camera-rois";
 import {
   Alert,
   Button,
@@ -13,7 +10,7 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { LassoCameraWidgetContract } from "./contract";
 
 // Colors offered by "Toggle Color", as the backend's [r, g, b].
@@ -24,40 +21,6 @@ const PALETTE: Array<[number, number, number]> = [
   [255, 159, 67],
   [165, 94, 234],
 ];
-const DEFAULT_COLOR = "rgb(128, 128, 128)";
-
-type RoiFields = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-// The backend value is untyped, so keep only ROIs that have a full rectangle.
-const toRoiBox = (name: string, fields: RoiFields): RoiBox | null => {
-  const { left, top, width, height, color, shape, threshold } = fields;
-  if (
-    typeof left !== "number" ||
-    typeof top !== "number" ||
-    typeof width !== "number" ||
-    typeof height !== "number"
-  )
-    return null;
-  const rgb =
-    Array.isArray(color) &&
-    color.length === 3 &&
-    color.every((c) => typeof c === "number");
-  return {
-    id: name,
-    name,
-    left,
-    top,
-    width,
-    height,
-    color: rgb ? `rgb(${color.join(", ")})` : DEFAULT_COLOR,
-    shape: shape === "ellipse" ? "ellipse" : "rectangle",
-    threshold: typeof threshold === "number" ? threshold : null,
-  };
-};
-
 export type LassoCameraWidgetProps = ResourcesForContract<
   typeof LassoCameraWidgetContract
 > & {
@@ -65,7 +28,7 @@ export type LassoCameraWidgetProps = ResourcesForContract<
 };
 
 export const LassoCameraWidgetView = ({
-  cameraLasso,
+  cameraLasso: { ref: cameraVideoRef },
   startLivestream,
   stopLivestream,
   setAutoWb,
@@ -82,21 +45,14 @@ export const LassoCameraWidgetView = ({
   const [exposureOverride, setExposureOverride] = useState<number | null>(null);
   const [gainOverride, setGainOverride] = useState<number | null>(null);
   const [selectedRoi, setSelectedRoi] = useState<string>("");
-  // ROI changes received (or made here) since the last full fetch, by name.
-  const [liveRois, setLiveRois] = useState<Record<string, RoiFields>>({});
 
   // ROIs
   // -------------------------------
-  // getRois is the full picture at fetch time; liveRois holds later changes.
-  const fetchedRois: Record<string, RoiFields> = isRecord(getRois.data)
-    ? (getRois.data as Record<string, RoiFields>)
-    : {};
-  const roiNames = Object.keys(fetchedRois);
-  const rois = roiNames
-    .map((name) =>
-      toRoiBox(name, { ...fetchedRois[name], ...(liveRois[name] ?? {}) }),
-    )
-    .filter((box): box is RoiBox => box !== null);
+  const { rois, roiNames, updateRoi, redrawRoi } = useCameraRois(
+    getRois,
+    roiChanged,
+    setRoi,
+  );
   const roiId = roiNames.includes(selectedRoi)
     ? selectedRoi
     : (roiNames[0] ?? "");
@@ -110,35 +66,6 @@ export const LassoCameraWidgetView = ({
   const gainValue =
     gainOverride ?? (typeof getGain.data === "number" ? getGain.data : 0);
 
-  // Effects
-  // -------------------------------
-  // Changes made while this page was closed were missed, and the cached
-  // answer may be up to a minute old: ask again every time the widget opens.
-  useEffect(() => {
-    getRois.refetch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // A fresh fetch is the truth; drop the changes collected before it.
-  useEffect(() => {
-    setLiveRois({});
-  }, [getRois.data]);
-
-  // An ROI changed on the instrument (drawn in its GUI, or set by any client).
-  // The stream carries every window's ROIs; keep only the ones shown here.
-  useEffect(() => {
-    const message = roiChanged.data;
-    if (!Array.isArray(message)) return;
-    const [, name, fields] = message as unknown[];
-    if (typeof name !== "string" || !isRecord(fields)) return;
-    if (!isRecord(getRois.data) || !(name in getRois.data)) return;
-    setLiveRois((previous) => ({
-      ...previous,
-      [name]: { ...(previous[name] ?? {}), ...fields },
-    }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roiChanged.data]);
-
   // Handlers
   // -------------------------------
   function handleExposureChange(value: number) {
@@ -149,22 +76,6 @@ export const LassoCameraWidgetView = ({
   function handleGainChange(value: number) {
     setGainOverride(value);
     setGain.call({ value });
-  }
-
-  // Show the change at once, then send it to the instrument. The instrument
-  // answers on the roiChanged stream; on failure, reload what it really has.
-  function updateRoi(name: string, fields: RoiFields) {
-    setLiveRois((previous) => ({
-      ...previous,
-      [name]: { ...(previous[name] ?? {}), ...fields },
-    }));
-    setRoi.callAsync({ roi_name: name, roi: fields }).catch(() => {
-      getRois.refetch();
-    });
-  }
-
-  function handleRoiDrawn(name: string, rect: RoiRect) {
-    updateRoi(name, { ...rect });
   }
 
   function handleToggleColor() {
@@ -180,7 +91,7 @@ export const LassoCameraWidgetView = ({
         <DrawableCamera
           video={
             <video
-              ref={cameraLasso.ref}
+              ref={cameraVideoRef}
               muted
               autoPlay
               playsInline
@@ -195,7 +106,7 @@ export const LassoCameraWidgetView = ({
             />
           }
           selectedRoi={roiId}
-          onRoiDrawn={handleRoiDrawn}
+          onRoiDrawn={redrawRoi}
           rois={rois}
         />
         {setRoi.error && (
