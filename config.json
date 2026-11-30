@@ -157,14 +157,14 @@
   "ui": {
     "unit": "mm",
     "axis_variable_mapping": {
-      "Piezo": ["retract_piezo_distance"],
-      "Y": [
+      "Piezo": [],
+      "Y": [],
+      "Z": [
         "bottom_position_mm",
         "ep_cut_bottom",
         "ep_cut_top",
         "top_position_mm"
-      ],
-      "Z": ["retract_distance"]
+      ]
     }
   }
 }

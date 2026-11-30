@@ -75,7 +75,8 @@ const buildVisConfig = (
       return [
         axis,
         Object.fromEntries(
-          axisVariableMapping[axis].map((key) => [
+          // An axis without set points may be left out of the mapping.
+          (axisVariableMapping[axis] ?? []).map((key) => [
             key,
             prototomeConfig[key as keyof PrototomeConfig],
           ]),
