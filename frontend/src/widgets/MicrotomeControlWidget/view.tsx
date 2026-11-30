@@ -117,7 +117,7 @@ export const MicrotomeControlWidgetView = ({
 }: MicrotomeControlWidgetProps) => {
   // ROIs of the microtome camera, shown over the feed. Nothing is selected
   // at first, so a stray drag on the Home page cannot move an ROI.
-  const { rois, roiNames, redrawRoi } = useCameraRois(
+  const { rois, roiNames, redrawRoi, cycleRoiColor } = useCameraRois(
     getRois,
     roiChanged,
     setRoi,
@@ -311,6 +311,13 @@ export const MicrotomeControlWidgetView = ({
                   onChange={setSelectedRoi}
                   clearable
                 />
+                <Button
+                  size="compact-xs"
+                  disabled={!editedRoi}
+                  onClick={() => editedRoi && cycleRoiColor(editedRoi)}
+                >
+                  Toggle Color
+                </Button>
                 {editedRoi && (
                   <Text size="xs" c="dimmed">
                     Drag on the image to redraw it.

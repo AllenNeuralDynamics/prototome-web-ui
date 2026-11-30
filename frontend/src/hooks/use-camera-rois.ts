@@ -16,6 +16,14 @@ type RoiSetter = {
 };
 
 const DEFAULT_COLOR = "rgb(128, 128, 128)";
+// Colours offered by the colour toggle, as the backend's [r, g, b].
+const PALETTE: Array<[number, number, number]> = [
+  [46, 213, 115],
+  [255, 107, 107],
+  [84, 160, 255],
+  [255, 159, 67],
+  [165, 94, 234],
+];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -57,8 +65,9 @@ const toRoiBox = (name: string, fields: RoiFields): RoiBox | null => {
  * @param setRoi     optional `action` slot bound to the ROI manager's
  *                   set_roi. Without it the ROIs are display only.
  * @returns `rois` ready for DrawableCamera, `roiNames` in instrument order,
- *          `updateRoi` to change any fields of an ROI, and `redrawRoi` to
- *          give it a new rectangle.
+ *          `updateRoi` to change any fields of an ROI, `redrawRoi` to give
+ *          it a new rectangle, and `cycleRoiColor` to give it the next
+ *          palette colour.
  */
 export function useCameraRois(
   getRois: RoiSource,
@@ -133,5 +142,13 @@ export function useCameraRois(
     });
   };
 
-  return { rois, roiNames, updateRoi, redrawRoi };
+  // Next palette colour; an ROI whose colour is not in the palette (set in
+  // the instrument's GUI, say) starts at the first one.
+  const cycleRoiColor = (name: string) => {
+    const current = rois.find((r) => r.id === name)?.color;
+    const index = PALETTE.findIndex((c) => `rgb(${c.join(", ")})` === current);
+    updateRoi(name, { color: PALETTE[(index + 1) % PALETTE.length] });
+  };
+
+  return { rois, roiNames, updateRoi, redrawRoi, cycleRoiColor };
 }

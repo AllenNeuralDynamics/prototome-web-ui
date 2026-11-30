@@ -13,14 +13,6 @@ import {
 import { useState } from "react";
 import { LassoCameraWidgetContract } from "./contract";
 
-// Colors offered by "Toggle Color", as the backend's [r, g, b].
-const PALETTE: Array<[number, number, number]> = [
-  [46, 213, 115],
-  [255, 107, 107],
-  [84, 160, 255],
-  [255, 159, 67],
-  [165, 94, 234],
-];
 export type LassoCameraWidgetProps = ResourcesForContract<
   typeof LassoCameraWidgetContract
 > & {
@@ -48,7 +40,7 @@ export const LassoCameraWidgetView = ({
 
   // ROIs
   // -------------------------------
-  const { rois, roiNames, updateRoi, redrawRoi } = useCameraRois(
+  const { rois, roiNames, redrawRoi, cycleRoiColor } = useCameraRois(
     getRois,
     roiChanged,
     setRoi,
@@ -76,12 +68,6 @@ export const LassoCameraWidgetView = ({
   function handleGainChange(value: number) {
     setGainOverride(value);
     setGain.call({ value });
-  }
-
-  function handleToggleColor() {
-    const current = rois.find((r) => r.id === roiId)?.color;
-    const index = PALETTE.findIndex((c) => `rgb(${c.join(", ")})` === current);
-    updateRoi(roiId, { color: PALETTE[(index + 1) % PALETTE.length] });
   }
 
   return (
@@ -191,7 +177,7 @@ export const LassoCameraWidgetView = ({
           <Button
             size="compact-xs"
             disabled={!roiId}
-            onClick={handleToggleColor}
+            onClick={() => cycleRoiColor(roiId)}
           >
             Toggle Color
           </Button>
