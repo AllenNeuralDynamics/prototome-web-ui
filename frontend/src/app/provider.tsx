@@ -1,4 +1,5 @@
 import { useEffect, useState, Suspense } from "react";
+import { ErrorDispatch } from "@/components/errors/dispatch";
 import { Loader, MantineProvider } from "@mantine/core";
 import { ErrorBoundary } from "react-error-boundary";
 import {
@@ -7,7 +8,6 @@ import {
   QueryClient,
   QueryClientProvider,
 } from "@tanstack/react-query";
-import { MainErrorFallback } from "@/components/errors/main";
 import { queryConfig } from "@/lib/react-query";
 import { useThemeStore } from "@/stores/themeStore";
 import { WidgetGate } from "@/widgets/framework/gate.tsx";
@@ -21,7 +21,6 @@ type AppProviderProps = {
 };
 
 export const AppProvider = ({ children }: AppProviderProps) => {
-
   const [queryClient] = useState(() => {
     // Handle 403 - check if the write token was taken
     const onError = (error: unknown) => {
@@ -59,7 +58,7 @@ export const AppProvider = ({ children }: AppProviderProps) => {
           </div>
         }
       >
-        <ErrorBoundary FallbackComponent={MainErrorFallback}>
+        <ErrorBoundary FallbackComponent={ErrorDispatch}>
           <QueryClientProvider client={queryClient}>
             {/* {import.meta.env.DEV && <ReactQueryDevtools />} */}
             <PageModeProvider>
