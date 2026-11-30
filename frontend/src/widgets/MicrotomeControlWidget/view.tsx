@@ -234,7 +234,6 @@ export const MicrotomeControlWidgetView = ({
                 <Button color="green" onClick={() => startCutting.call({})}>
                   Start {capitalize(mode)}
                 </Button>
-                <Button color="yellowgreen">Repeat Cut</Button>
                 <Button color="yellow" onClick={() => cutOne.call({})}>
                   Cut One
                 </Button>
