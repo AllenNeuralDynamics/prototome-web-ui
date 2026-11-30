@@ -37,9 +37,7 @@
         "pylassoData": "left_pylasso_data",
         "moveToStatePosition": "left_move_to_state_position",
         "storePosition": "left_store_position",
-        "homeAllAxes": "left_lasso_home_all_axes",
         "stopAllAxes": "left_lasso_stop_all_axes",
-        "homeAxis": "left_lasso_home_axis",
         "stopAxis": "left_lasso_stop_axis",
         "guiUpdateSpeed": "left_gui_update_speed"
       }
@@ -75,9 +73,7 @@
         "pylassoData": "right_pylasso_data",
         "moveToStatePosition": "right_move_to_state_position",
         "storePosition": "right_store_position",
-        "homeAllAxes": "right_lasso_home_all_axes",
         "stopAllAxes": "right_lasso_stop_all_axes",
-        "homeAxis": "right_lasso_home_axis",
         "stopAxis": "right_lasso_stop_axis",
         "guiUpdateSpeed": "right_gui_update_speed"
       }

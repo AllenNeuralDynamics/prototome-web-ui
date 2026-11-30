@@ -8,8 +8,9 @@ const states = [
   { value: "dropoff", label: "Drop-off" },
   { value: "midpoint", label: "Midpoint" },
   { value: "pickup", label: "Pickup" },
-  { value: "post_pickup", label: "Post Pickup" },
 ];
+// The button grid is four columns wide; pad each row of state buttons.
+const spareColumns = 4 - states.length;
 
 export type LassoControlWidgetProps = ResourcesForContract<
   typeof LassoControlWidgetContract
@@ -21,9 +22,7 @@ export const LassoControlWidgetView = ({
   pylassoData,
   moveToStatePosition,
   storePosition,
-  homeAllAxes,
   stopAllAxes,
-  homeAxis,
   stopAxis,
   guiUpdateSpeed,
 }: LassoControlWidgetProps) => {
@@ -60,6 +59,8 @@ export const LassoControlWidgetView = ({
             </Button>
           </Grid.Col>
         ))}
+        {/* Fill the rest of the row so the Store buttons stay aligned. */}
+        <Grid.Col span={spareColumns} />
         {states.map((s) => (
           <Grid.Col span={1} key={`store-${s.value}`}>
             <Button
@@ -71,6 +72,7 @@ export const LassoControlWidgetView = ({
             </Button>
           </Grid.Col>
         ))}
+        <Grid.Col span={spareColumns} />
       </Grid>
 
       <Table fz="xs" verticalSpacing={2} horizontalSpacing="xs">
@@ -81,15 +83,6 @@ export const LassoControlWidgetView = ({
               <Table.Th key={state}>{state}</Table.Th>
             ))}
             <Table.Th>Current</Table.Th>
-            <Table.Th>
-              <Button
-                size="compact-xs"
-                fullWidth
-                onClick={() => homeAllAxes.call({})}
-              >
-                Home All Axes
-              </Button>
-            </Table.Th>
             <Table.Th>
               <Button
                 size="compact-xs"
@@ -111,15 +104,6 @@ export const LassoControlWidgetView = ({
                 </Table.Td>
               ))}
               <Table.Td>{lassoData?.axes[axis].position.toFixed(3)}</Table.Td>
-              <Table.Td>
-                <Button
-                  size="compact-xs"
-                  fullWidth
-                  onClick={() => homeAxis.call({ logical_axis: axis })}
-                >
-                  Home
-                </Button>
-              </Table.Td>
               <Table.Td>
                 <Button
                   size="compact-xs"
