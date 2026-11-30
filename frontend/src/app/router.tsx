@@ -10,6 +10,10 @@ export const AppRouter = () => {
       <Route path="/" element={<HomePage />} />
       <Route path="/stage" element={<StagesPage />} />
       <Route path="/pylasso" element={<PylassoPage />} />
+      <Route
+        path="/pylasso-right"
+        element={<PylassoPage key="right" instance={2} />}
+      />
       <Route path="/state-machines" element={<StateMachinesPage />} />
     </Routes>
   );

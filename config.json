@@ -55,6 +55,44 @@
         "removeAperture": "left_remove_aperture"
       }
     },
+    "lassoCamera2": {
+      "type": "LassoCameraWidget",
+      "bindings": {
+        "cameraLasso": "right_camera_lasso",
+        "startLivestream": "right_camera_lasso_start_livestream",
+        "stopLivestream": "right_camera_lasso_stop_livestream",
+        "setAutoWb": "right_camera_lasso_set_auto_wb",
+        "getExposure": "right_camera_lasso_get_exposure",
+        "getGain": "right_camera_lasso_get_gain",
+        "getRois": "right_lasso_get_roi",
+        "setExposure": "right_camera_lasso_set_exposure",
+        "setGain": "right_camera_lasso_set_gain"
+      }
+    },
+    "lassoControl2": {
+      "type": "LassoControlWidget",
+      "bindings": {
+        "pylassoData": "right_pylasso_data",
+        "moveToStatePosition": "right_move_to_state_position",
+        "storePosition": "right_store_position",
+        "homeAllAxes": "right_lasso_home_all_axes",
+        "stopAllAxes": "right_lasso_stop_all_axes",
+        "homeAxis": "right_lasso_home_axis",
+        "stopAxis": "right_lasso_stop_axis",
+        "guiUpdateSpeed": "right_gui_update_speed"
+      }
+    },
+    "waferCalibration2": {
+      "type": "WaferCalibrationWidget",
+      "bindings": {
+        "waferData": "right_pylasso_wafer_data",
+        "navigatorData": "right_pylasso_navigator_data",
+        "calibrate": "right_calibrate",
+        "setWorldRefpoint": "right_set_word_refpoint",
+        "updateApertureStatus": "right_update_aperture_status",
+        "removeAperture": "right_remove_aperture"
+      }
+    },
     "stageControl1": {
       "type": "StageControlWidget",
       "bindings": {
