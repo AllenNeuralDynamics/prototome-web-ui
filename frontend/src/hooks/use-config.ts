@@ -36,7 +36,6 @@ const PROTOTOME_NUMERIC_KEYS = Object.keys({
   ep_cut_bottom: true,
   ep_cut_top: true,
   retract_distance: true,
-  retract_piezo_distance: true,
   retract_speed: true,
   retract_time_ok_count: true,
   section_thickness: true,
