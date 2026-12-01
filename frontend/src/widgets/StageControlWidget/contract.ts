@@ -24,6 +24,12 @@ export const StageControlWidgetContract = {
       results: z.unknown(),
       kind: "action",
     },
+    // Moves by a distance from wherever the stage is now.
+    moveAxisRelative: {
+      params: z.object({ logical_axis: z.string(), distance: z.number() }),
+      results: z.unknown(),
+      kind: "action",
+    },
     setAxisMaxVelocity: {
       params: z.object({
         logical_axis: z.string(),

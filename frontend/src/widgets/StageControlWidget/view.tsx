@@ -6,7 +6,6 @@ import {
   Card,
   Group,
   NumberInput,
-  RangeSlider,
   Slider,
   Stack,
   Text,
@@ -28,6 +27,7 @@ export const StageControlWidgetView = ({
   getAxisTravelRanges,
   getAxisMaxVelocity,
   setAxisPosition,
+  moveAxisRelative,
   setAxisMaxVelocity,
   homeAxis,
   stopAxis,
@@ -82,6 +82,7 @@ export const StageControlWidgetView = ({
           maxVelocity={maxVelocities[axis]}
           range={ranges[axis] ?? [0, 100]}
           setAxisPosition={setAxisPosition}
+          moveAxisRelative={moveAxisRelative}
           setAxisMaxVelocity={setAxisMaxVelocity}
           homeAxis={homeAxis}
           stopAxis={stopAxis}
@@ -97,7 +98,11 @@ export const StageControlWidgetView = ({
 
 type AxisControlCardProps = Pick<
   Resources,
-  "setAxisPosition" | "setAxisMaxVelocity" | "homeAxis" | "stopAxis"
+  | "setAxisPosition"
+  | "moveAxisRelative"
+  | "setAxisMaxVelocity"
+  | "homeAxis"
+  | "stopAxis"
 > & {
   axis: string;
   unit: string;
@@ -115,6 +120,7 @@ const AxisControlCard = ({
   maxVelocity,
   range,
   setAxisPosition,
+  moveAxisRelative,
   setAxisMaxVelocity,
   homeAxis,
   stopAxis,
@@ -127,7 +133,12 @@ const AxisControlCard = ({
 
   // Derived state
   // -------------------------------
+  // The travel range reported by the instrument. It is a property of the
+  // stage, so it is shown but cannot be edited here.
   const [min, max] = range;
+  // The bar spans exactly the travel range; guard against a zero-length one.
+  const barMax = max > min ? max : min + 1;
+  const canStep = typeof stepSizeInput === "number" && stepSizeInput > 0;
   const displayVelocity = velocityOverride ?? velocity;
   const color = getAxisColor(axis);
 
@@ -136,12 +147,15 @@ const AxisControlCard = ({
   const moveTo = (value: number) =>
     setAxisPosition.call({ logical_axis: axis, position: value });
 
+  // One step from wherever the stage is now. The instrument does the adding,
+  // so quick presses cannot start from a stale position. The "position" box
+  // is for absolute moves only and is left alone.
   const step = (direction: 1 | -1) => {
-    if (typeof posInput !== "number" || typeof stepSizeInput !== "number")
-      return;
-    const newPos = posInput + direction * stepSizeInput;
-    setPosInput(newPos);
-    moveTo(newPos);
+    if (!canStep) return;
+    moveAxisRelative.call({
+      logical_axis: axis,
+      distance: direction * stepSizeInput,
+    });
   };
 
   return (
@@ -171,40 +185,26 @@ const AxisControlCard = ({
         </Text>
       </Group>
       <Slider
-        min={Math.min(0, min)}
-        max={Math.max(100, max)}
+        min={min}
+        max={barMax}
         color={color}
         value={parseFloat(position.toFixed(3))}
         labelAlwaysOn
-        marks={[
-          { value: min ?? 0, label: "" },
-          { value: max ?? 100, label: "" },
-        ]}
         style={{ marginTop: "30px" }}
-        styles={{
-          bar: { backgroundColor: "transparent" },
-          mark: { backgroundColor: color },
-        }}
+        styles={{ bar: { backgroundColor: "transparent" } }}
       />
-
-      {/* Bounds */}
-      <Group mb="xs" style={{ marginTop: "10px" }}>
-        <Text size="sm">Bounds</Text>
-        <Group>
-          <Text size="sm" c="dimmed">
-            Min: {min?.toFixed(2) || 0} {unit}
-          </Text>
-          <Text size="sm" c="dimmed">
-            Max: {max?.toFixed(2) || 100} {unit}
-          </Text>
-        </Group>
+      {/* The two ends of the bar are the travel range. */}
+      <Group justify="space-between" mt={4}>
+        <Text size="xs" c="dimmed">
+          Min: {min.toFixed(2)} {unit}
+        </Text>
+        <Text size="xs" c="dimmed">
+          Travel range
+        </Text>
+        <Text size="xs" c="dimmed">
+          Max: {max.toFixed(2)} {unit}
+        </Text>
       </Group>
-      <RangeSlider
-        color={color}
-        value={[min ?? 0, max ?? 100]}
-        min={Math.min(0, min)}
-        max={Math.max(100, max)}
-      />
 
       {/* Velocity */}
       <Group mb="xs" style={{ marginTop: "10px" }}>
@@ -264,11 +264,24 @@ const AxisControlCard = ({
         </Stack>
 
         <Stack>
-          <Button color={color} onClick={() => step(1)}>
-            ▲
+          {/* Labelled by the sign of the move, since the web UI does not
+              know yet which end of the axis is which. */}
+          <Button
+            color={color}
+            disabled={!canStep}
+            title="Move one step toward Max, from the current position"
+            onClick={() => step(1)}
+          >
+            + step
           </Button>
-          <Button color={color} variant="light" onClick={() => step(-1)}>
-            ▼
+          <Button
+            color={color}
+            variant="light"
+            disabled={!canStep}
+            title="Move one step toward Min, from the current position"
+            onClick={() => step(-1)}
+          >
+            − step
           </Button>
         </Stack>
 

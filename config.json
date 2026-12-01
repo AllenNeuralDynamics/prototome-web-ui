@@ -101,6 +101,7 @@
         "getAxisTravelRanges": "get_axis_travel_ranges",
         "getAxisMaxVelocity": "get_axis_max_velocity",
         "setAxisPosition": "set_axis_position",
+        "moveAxisRelative": "move_axis_relative",
         "setAxisMaxVelocity": "set_axis_max_velocity",
         "homeAxis": "home_axis",
         "stopAxis": "stop_axis"
