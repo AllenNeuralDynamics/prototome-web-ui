@@ -10,6 +10,12 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
+import {
+  IconCaretDownFilled,
+  IconCaretLeftFilled,
+  IconCaretRightFilled,
+  IconCaretUpFilled,
+} from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { StageControlWidgetContract } from "./contract";
 
@@ -20,10 +26,33 @@ export type StageControlWidgetProps = Resources & {
   unit?: string;
 };
 
+// Names of the two screen ends of an axis bar, and the arrows that move
+// toward them. The left end is always Back (Bottom on the vertical axis).
+const HORIZONTAL_ENDS = {
+  left: { label: "Back", Arrow: IconCaretLeftFilled },
+  right: { label: "Front", Arrow: IconCaretRightFilled },
+};
+const VERTICAL_ENDS = {
+  left: { label: "Bottom", Arrow: IconCaretDownFilled },
+  right: { label: "Top", Arrow: IconCaretUpFilled },
+};
+const VERTICAL_AXES = new Set(["Z"]);
+
+// axes_inversed from the prototome config: { axis: true | false }.
+const parseAxesInversed = (config: unknown): Record<string, boolean> => {
+  const reported = (config as { axes_inversed?: unknown } | null | undefined)
+    ?.axes_inversed;
+  if (typeof reported !== "object" || reported === null) return {};
+  return Object.fromEntries(
+    Object.entries(reported).map(([axis, value]) => [axis, value === true]),
+  );
+};
+
 export const StageControlWidgetView = ({
   unit = "mm",
   stagePositions,
   getAxisVelocities,
+  getPrototomeConfig,
   getAxisTravelRanges,
   getAxisMaxVelocity,
   setAxisPosition,
@@ -46,6 +75,8 @@ export const StageControlWidgetView = ({
   const ranges = getAxisTravelRanges.data as
     | Record<string, number[]>
     | undefined;
+  // An axis that is not listed is treated as not inverted.
+  const axesInversed = parseAxesInversed(getPrototomeConfig.data);
 
   // Effects
   // -------------------------------
@@ -77,6 +108,7 @@ export const StageControlWidgetView = ({
           key={axis}
           axis={axis}
           unit={unit}
+          inversed={axesInversed[axis] ?? false}
           position={positions[axis]}
           velocity={velocities[axis] ?? 0}
           maxVelocity={maxVelocities[axis]}
@@ -106,6 +138,7 @@ type AxisControlCardProps = Pick<
 > & {
   axis: string;
   unit: string;
+  inversed: boolean;
   position: number;
   velocity: number;
   maxVelocity: number;
@@ -115,6 +148,7 @@ type AxisControlCardProps = Pick<
 const AxisControlCard = ({
   axis,
   unit,
+  inversed,
   position,
   velocity,
   maxVelocity,
@@ -139,6 +173,23 @@ const AxisControlCard = ({
   // The bar spans exactly the travel range; guard against a zero-length one.
   const barMax = max > min ? max : min + 1;
   const canStep = typeof stepSizeInput === "number" && stepSizeInput > 0;
+  // Right (or up) arrow is a positive move and the right end of the bar is
+  // the max, unless the axis is inverted: then both are swapped, so an arrow
+  // always moves the thumb the way it points and the left end stays Back.
+  const ends = VERTICAL_AXES.has(axis) ? VERTICAL_ENDS : HORIZONTAL_ENDS;
+  const left = {
+    ...ends.left,
+    value: inversed ? max : min,
+    sign: inversed ? (1 as const) : (-1 as const),
+  };
+  const right = {
+    ...ends.right,
+    value: inversed ? min : max,
+    sign: inversed ? (-1 as const) : (1 as const),
+  };
+  // Where the thumb sits on the bar; its label still shows the real position.
+  const shown = parseFloat(position.toFixed(3));
+  const barValue = inversed ? min + barMax - shown : shown;
   const displayVelocity = velocityOverride ?? velocity;
   const color = getAxisColor(axis);
 
@@ -188,7 +239,8 @@ const AxisControlCard = ({
         min={min}
         max={barMax}
         color={color}
-        value={parseFloat(position.toFixed(3))}
+        value={barValue}
+        label={() => shown}
         labelAlwaysOn
         style={{ marginTop: "30px" }}
         styles={{ bar: { backgroundColor: "transparent" } }}
@@ -196,13 +248,13 @@ const AxisControlCard = ({
       {/* The two ends of the bar are the travel range. */}
       <Group justify="space-between" mt={4}>
         <Text size="xs" c="dimmed">
-          Min: {min.toFixed(2)} {unit}
+          {left.label}: {left.value.toFixed(2)} {unit}
         </Text>
         <Text size="xs" c="dimmed">
           Travel range
         </Text>
         <Text size="xs" c="dimmed">
-          Max: {max.toFixed(2)} {unit}
+          {right.label}: {right.value.toFixed(2)} {unit}
         </Text>
       </Group>
 
@@ -226,8 +278,12 @@ const AxisControlCard = ({
 
       {/* Actions */}
       <Group mt="md">
-        <Button color={color} variant="light" onClick={() => moveTo(min)}>
-          Go to Lower
+        <Button
+          color={color}
+          variant="light"
+          onClick={() => moveTo(left.value)}
+        >
+          Go to {left.label}
         </Button>
         <Button
           color={color}
@@ -235,8 +291,12 @@ const AxisControlCard = ({
         >
           Go to Middle
         </Button>
-        <Button color={color} variant="light" onClick={() => moveTo(max)}>
-          Go to Upper
+        <Button
+          color={color}
+          variant="light"
+          onClick={() => moveTo(right.value)}
+        >
+          Go to {right.label}
         </Button>
 
         <Stack>
@@ -263,27 +323,29 @@ const AxisControlCard = ({
           />
         </Stack>
 
-        <Stack>
-          {/* Labelled by the sign of the move, since the web UI does not
-              know yet which end of the axis is which. */}
-          <Button
-            color={color}
-            disabled={!canStep}
-            title="Move one step toward Max, from the current position"
-            onClick={() => step(1)}
-          >
-            + step
-          </Button>
+        <Group gap="xs" wrap="nowrap">
+          {/* Each button is named after the end it moves toward, and sits on
+              the same side as that end of the bar above. */}
           <Button
             color={color}
             variant="light"
             disabled={!canStep}
-            title="Move one step toward Min, from the current position"
-            onClick={() => step(-1)}
+            title={`One step toward ${left.label}, a ${left.sign > 0 ? "positive" : "negative"} move from the current position`}
+            leftSection={<left.Arrow size={16} />}
+            onClick={() => step(left.sign)}
           >
-            − step
+            {left.label}
           </Button>
-        </Stack>
+          <Button
+            color={color}
+            disabled={!canStep}
+            title={`One step toward ${right.label}, a ${right.sign > 0 ? "positive" : "negative"} move from the current position`}
+            rightSection={<right.Arrow size={16} />}
+            onClick={() => step(right.sign)}
+          >
+            {right.label}
+          </Button>
+        </Group>
 
         <Stack>
           <Button

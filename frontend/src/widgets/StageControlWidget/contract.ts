@@ -9,6 +9,12 @@ export const StageControlWidgetContract = {
       results: z.unknown(),
       kind: "data",
     },
+    // The prototome config. Only axes_inversed is read from it here.
+    getPrototomeConfig: {
+      params: z.object({ key: z.unknown().optional() }),
+      results: z.unknown(),
+      kind: "data",
+    },
     getAxisTravelRanges: {
       params: z.object({}),
       results: z.unknown(),
