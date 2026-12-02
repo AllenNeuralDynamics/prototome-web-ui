@@ -82,7 +82,6 @@ export const StageControlWidgetView = ({
   setAxisPosition,
   moveAxisRelative,
   setAxisMaxVelocity,
-  homeAxis,
   stopAxis,
 }: StageControlWidgetProps) => {
   // Local state
@@ -148,7 +147,6 @@ export const StageControlWidgetView = ({
           setAxisPosition={setAxisPosition}
           moveAxisRelative={moveAxisRelative}
           setAxisMaxVelocity={setAxisMaxVelocity}
-          homeAxis={homeAxis}
           stopAxis={stopAxis}
         />
       ))}
@@ -165,7 +163,6 @@ type AxisControlCardProps = Pick<
   | "setAxisPosition"
   | "moveAxisRelative"
   | "setAxisMaxVelocity"
-  | "homeAxis"
   | "stopAxis"
 > & {
   axis: string;
@@ -188,7 +185,6 @@ const AxisControlCard = ({
   setAxisPosition,
   moveAxisRelative,
   setAxisMaxVelocity,
-  homeAxis,
   stopAxis,
 }: AxisControlCardProps) => {
   // Local state
@@ -409,14 +405,6 @@ const AxisControlCard = ({
             }}
           >
             Move
-          </Button>
-          <Button
-            size="xs"
-            color={color}
-            variant="light"
-            onClick={() => homeAxis.call({ logical_axis: axis })}
-          >
-            Home
           </Button>
           <Button
             size="xs"

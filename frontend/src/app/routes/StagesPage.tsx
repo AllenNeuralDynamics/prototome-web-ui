@@ -26,14 +26,6 @@ export const StagesPage = () => {
         >
           Stop all axes
         </Button>
-        <Button
-          color="blue"
-          onClick={() => {
-            api.post("/home_all_axes");
-          }}
-        >
-          Home all axes
-        </Button>
       </Group>
     </Stack>
   );

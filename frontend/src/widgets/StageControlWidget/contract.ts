@@ -50,11 +50,6 @@ export const StageControlWidgetContract = {
       results: z.unknown(),
       kind: "action",
     },
-    homeAxis: {
-      params: z.object({ logical_axis: z.string() }),
-      results: z.unknown(),
-      kind: "action",
-    },
     stopAxis: {
       params: z.object({ logical_axis: z.string() }),
       results: z.unknown(),
