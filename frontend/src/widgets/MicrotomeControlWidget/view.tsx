@@ -48,7 +48,7 @@ type PrototomeMode = "cutting" | "facing";
 
 // The instrument reports its mode (approach_mode) alongside the config. Split it
 // off, because the config form rejects keys that are not in its schema. The
-// same goes for axes_inversed, which only the Stages tab uses.
+// same goes for axes_inversed and axis_settings, which only the Stages tab uses.
 const splitReported = (
   reported: unknown,
 ): { config: PrototomeConfig | null; mode: PrototomeMode | undefined } => {
@@ -59,6 +59,7 @@ const splitReported = (
     unknown
   >;
   delete config.axes_inversed;
+  delete config.axis_settings;
   return {
     config: config as unknown as PrototomeConfig,
     mode: mode === "cutting" || mode === "facing" ? mode : undefined,

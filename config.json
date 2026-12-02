@@ -97,6 +97,7 @@
       "type": "StageControlWidget",
       "bindings": {
         "stagePositions": "prototome_stage_positions",
+        "axisVelocities": "prototome_axis_velocities",
         "getAxisVelocities": "get_axis_velocities",
         "getPrototomeConfig": "get_prototome_config",
         "getAxisTravelRanges": "get_axis_travel_ranges",

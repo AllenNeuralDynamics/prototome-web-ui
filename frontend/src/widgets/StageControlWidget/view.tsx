@@ -48,9 +48,33 @@ const parseAxesInversed = (config: unknown): Record<string, boolean> => {
   );
 };
 
+// axis_settings from the prototome config. Per axis, both optional:
+// the unit of its positions, and the highest speed to offer.
+type AxisSettings = { unit?: string; maxSpeed?: number };
+
+const parseAxisSettings = (config: unknown): Record<string, AxisSettings> => {
+  const reported = (config as { axis_settings?: unknown } | null | undefined)
+    ?.axis_settings;
+  if (typeof reported !== "object" || reported === null) return {};
+  return Object.fromEntries(
+    Object.entries(reported as Record<string, unknown>).map(([axis, raw]) => {
+      const entry = (raw ?? {}) as Record<string, unknown>;
+      return [
+        axis,
+        {
+          unit: typeof entry.unit === "string" ? entry.unit : undefined,
+          maxSpeed:
+            typeof entry.max_speed === "number" ? entry.max_speed : undefined,
+        },
+      ];
+    }),
+  );
+};
+
 export const StageControlWidgetView = ({
   unit = "mm",
   stagePositions,
+  axisVelocities,
   getAxisVelocities,
   getPrototomeConfig,
   getAxisTravelRanges,
@@ -69,14 +93,18 @@ export const StageControlWidgetView = ({
   // -------------------------------
   // Backend schemas are untyped, so narrow here.
   const positions = stagePositions.data as Record<string, number> | null;
-  const velocities = getAxisVelocities.data as
+  // Pushed speeds win; the one-time read covers the moment before the
+  // first push arrives.
+  const velocities = (axisVelocities.data ?? getAxisVelocities.data) as
     | Record<string, number>
+    | null
     | undefined;
   const ranges = getAxisTravelRanges.data as
     | Record<string, number[]>
     | undefined;
   // An axis that is not listed is treated as not inverted.
   const axesInversed = parseAxesInversed(getPrototomeConfig.data);
+  const axisSettings = parseAxisSettings(getPrototomeConfig.data);
 
   // Effects
   // -------------------------------
@@ -107,11 +135,15 @@ export const StageControlWidgetView = ({
         <AxisControlCard
           key={axis}
           axis={axis}
-          unit={unit}
+          unit={axisSettings[axis]?.unit ?? unit}
           inversed={axesInversed[axis] ?? false}
           position={positions[axis]}
           velocity={velocities[axis] ?? 0}
-          maxVelocity={maxVelocities[axis]}
+          // The configured cap, but never above what the stage can do.
+          maxVelocity={Math.min(
+            axisSettings[axis]?.maxSpeed ?? Infinity,
+            maxVelocities[axis],
+          )}
           range={ranges[axis] ?? [0, 100]}
           setAxisPosition={setAxisPosition}
           moveAxisRelative={moveAxisRelative}
@@ -161,7 +193,14 @@ const AxisControlCard = ({
 }: AxisControlCardProps) => {
   // Local state
   // -------------------------------
-  const [velocityOverride, setVelocityOverride] = useState<number | null>(null);
+  // The slider value while it is being dragged.
+  const [velocityDrag, setVelocityDrag] = useState<number | null>(null);
+  // The speed just sent, shown until the instrument reports a new speed.
+  // `basis` is the speed that was reported when it was sent.
+  const [velocitySent, setVelocitySent] = useState<{
+    value: number;
+    basis: number;
+  } | null>(null);
   const [posInput, setPosInput] = useState<number | undefined>();
   const [stepSizeInput, setStepSizeInput] = useState<number | undefined>();
 
@@ -190,7 +229,11 @@ const AxisControlCard = ({
   // Where the thumb sits on the bar; its label still shows the real position.
   const shown = parseFloat(position.toFixed(3));
   const barValue = inversed ? min + barMax - shown : shown;
-  const displayVelocity = velocityOverride ?? velocity;
+  const displayVelocity =
+    velocityDrag ??
+    (velocitySent && velocitySent.basis === velocity
+      ? velocitySent.value
+      : velocity);
   const color = getAxisColor(axis);
 
   // Handlers
@@ -269,9 +312,19 @@ const AxisControlCard = ({
         color={color}
         step={0.01}
         value={displayVelocity || 0}
-        onChange={(val) => {
-          setVelocityOverride(val);
+        onChange={setVelocityDrag}
+        // Send once, when the drag ends, not on every step of it.
+        onChangeEnd={(val) => {
+          const sent = { value: val, basis: velocity };
+          setVelocityDrag(null);
+          setVelocitySent(sent);
           setAxisMaxVelocity.call({ logical_axis: axis, speed: val });
+          // If the instrument never reports a change (e.g. the request was
+          // refused), fall back to what it does report.
+          setTimeout(
+            () => setVelocitySent((cur) => (cur === sent ? null : cur)),
+            2000,
+          );
         }}
         max={maxVelocity}
       />

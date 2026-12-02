@@ -4,12 +4,17 @@ export const StageControlWidgetContract = {
   type: "StageControlWidget",
   slots: {
     stagePositions: { results: z.unknown(), kind: "channel" },
+    // The current speed of every axis, sent a few times a second, so a
+    // change made anywhere else shows up here.
+    axisVelocities: { results: z.unknown(), kind: "channel" },
+    // The same speeds, read once so there is a value before the first push.
     getAxisVelocities: {
       params: z.object({}),
       results: z.unknown(),
       kind: "data",
     },
-    // The prototome config. Only axes_inversed is read from it here.
+    // The prototome config. Only axes_inversed and axis_settings are read
+    // from it here.
     getPrototomeConfig: {
       params: z.object({ key: z.unknown().optional() }),
       results: z.unknown(),
