@@ -279,6 +279,15 @@ const DRAWING_PARTS = [
   { axis: "Z", label: "Z", x: 130, y: 0, width: 40, height: 120 },
 ];
 
+// Names of the ends of the two stages that have them, as on their axis
+// cards: under the ends of Y, and to the right of the ends of Z.
+const DRAWING_END_LABELS = [
+  { text: HORIZONTAL_ENDS.left.label, x: 0, y: 129, anchor: "start" },
+  { text: HORIZONTAL_ENDS.right.label, x: 120, y: 129, anchor: "end" },
+  { text: VERTICAL_ENDS.right.label, x: 174, y: 4, anchor: "start" },
+  { text: VERTICAL_ENDS.left.label, x: 174, y: 116, anchor: "start" },
+] as const;
+
 const PrototomeDrawing = () => (
   <Card
     shadow="xs"
@@ -288,10 +297,10 @@ const PrototomeDrawing = () => (
     className="bg-gray-50"
   >
     <svg
-      viewBox="-1 -1 172 122"
+      viewBox="-1 -1 206 134"
       role="img"
-      aria-label="Prototome stages: Y at the bottom, Piezo on top of it, Z upright on the right"
-      style={{ display: "block", height: 190, margin: "0 auto" }}
+      aria-label="Prototome stages: Y at the bottom, from Back on the left to Front on the right, Piezo on top of it, Z upright on the right, from Bottom to Top"
+      style={{ display: "block", height: 208, margin: "0 auto" }}
     >
       {DRAWING_PARTS.map(({ axis, label, x, y, width, height }) => {
         const color = cssColor(getAxisColor(axis));
@@ -319,6 +328,19 @@ const PrototomeDrawing = () => (
           </g>
         );
       })}
+      {DRAWING_END_LABELS.map(({ text, x, y, anchor }) => (
+        <text
+          key={text}
+          x={x}
+          y={y}
+          textAnchor={anchor}
+          dominantBaseline="central"
+          fontSize={8}
+          fill="var(--mantine-color-dimmed)"
+        >
+          {text}
+        </text>
+      ))}
     </svg>
   </Card>
 );
