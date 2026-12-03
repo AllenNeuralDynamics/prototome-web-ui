@@ -8,6 +8,7 @@ import {
   Card,
   Group,
   NumberInput,
+  RangeSlider,
   Slider,
   Stack,
   Text,
@@ -65,6 +66,9 @@ const SET_POINT_NAMES: Record<string, string> = {
 // Fewest pixels between two labels beside a vertical bar.
 const LABEL_GAP = 16;
 
+// How far one step moves a thumb of the soft-limits bar, in the axis unit.
+const LIMITS_STEP = 0.01;
+
 // axes_inversed from the prototome config: { axis: true | false }.
 const parseAxesInversed = (config: unknown): Record<string, boolean> => {
   const reported = (config as { axes_inversed?: unknown } | null | undefined)
@@ -76,8 +80,8 @@ const parseAxesInversed = (config: unknown): Record<string, boolean> => {
 };
 
 // axis_settings from the prototome config. Per axis, all optional: the unit
-// of its positions, the highest speed to offer, and the soft limits that the
-// "go to" buttons use on the axes that have them.
+// of its positions, the highest speed to offer, and the soft limits: they
+// can be changed here, and the "go to" buttons use them.
 type AxisSettings = {
   unit?: string;
   maxSpeed?: number;
@@ -146,6 +150,7 @@ export const StageControlWidgetView = ({
   setAxisPosition,
   moveAxisRelative,
   setAxisMaxVelocity,
+  setAxisTravelRange,
   stopAxis,
 }: StageControlWidgetProps) => {
   // Local state
@@ -231,6 +236,7 @@ export const StageControlWidgetView = ({
       setAxisPosition={setAxisPosition}
       moveAxisRelative={moveAxisRelative}
       setAxisMaxVelocity={setAxisMaxVelocity}
+      setAxisTravelRange={setAxisTravelRange}
       stopAxis={stopAxis}
     />
   );
@@ -323,7 +329,11 @@ const PrototomeDrawing = () => (
 
 type AxisControlCardProps = Pick<
   Resources,
-  "setAxisPosition" | "moveAxisRelative" | "setAxisMaxVelocity" | "stopAxis"
+  | "setAxisPosition"
+  | "moveAxisRelative"
+  | "setAxisMaxVelocity"
+  | "setAxisTravelRange"
+  | "stopAxis"
 > & {
   axis: string;
   // Draw the bar upright, with the controls beside it.
@@ -338,7 +348,9 @@ type AxisControlCardProps = Pick<
   maxVelocity: number;
   showVelocity: boolean;
   range: number[];
-  // Where the "go to limit" buttons go. The travel range when not given.
+  // The soft limits of the axis, which can be changed here. An axis without
+  // them has no control for them, and its "go to limit" buttons would go to
+  // the ends of the travel range.
   softLimits: [number, number] | undefined;
   setPoints: SetPoint[];
 };
@@ -359,6 +371,7 @@ const AxisControlCard = ({
   setAxisPosition,
   moveAxisRelative,
   setAxisMaxVelocity,
+  setAxisTravelRange,
   stopAxis,
 }: AxisControlCardProps) => {
   // Local state
@@ -370,6 +383,12 @@ const AxisControlCard = ({
   const [velocitySent, setVelocitySent] = useState<{
     value: number;
     basis: number;
+  } | null>(null);
+  // The same two for the soft limits, as [lower, upper].
+  const [limitsDrag, setLimitsDrag] = useState<[number, number] | null>(null);
+  const [limitsSent, setLimitsSent] = useState<{
+    value: [number, number];
+    basis: [number, number];
   } | null>(null);
   const [posInput, setPosInput] = useState<number | undefined>();
   const [stepSizeInput, setStepSizeInput] = useState<number | undefined>();
@@ -383,7 +402,14 @@ const AxisControlCard = ({
   const [min, max] = range;
   // The bar spans exactly the travel range; guard against a zero-length one.
   const barMax = max > min ? max : min + 1;
-  const [softMin, softMax] = softLimits ?? [min, max];
+  const [reportedMin, reportedMax] = softLimits ?? [min, max];
+  const [softMin, softMax] =
+    limitsDrag ??
+    (limitsSent &&
+    limitsSent.basis[0] === reportedMin &&
+    limitsSent.basis[1] === reportedMax
+      ? limitsSent.value
+      : [reportedMin, reportedMax]);
   const canStep = typeof stepSizeInput === "number" && stepSizeInput > 0;
   // Right (or up) arrow is a positive move and the right (or top) end of the
   // bar is the max, unless the axis is inverted: then both are swapped, so an
@@ -406,6 +432,20 @@ const AxisControlCard = ({
   const toBar = (value: number) => {
     const clamped = Math.min(barMax, Math.max(min, value));
     return inversed ? min + barMax - clamped : clamped;
+  };
+  // And back: the position that a point on the bar stands for.
+  const fromBar = (value: number) => (inversed ? min + barMax - value : value);
+  // The two thumbs of the soft-limits bar as soft limits, lower one first.
+  // The bar snaps both thumbs to its step, so a thumb that was not moved
+  // keeps the exact limit it had.
+  const toLimits = (a: number, b: number): [number, number] => {
+    const limitAt = (bar: number, current: number) =>
+      Math.abs(bar - toBar(current)) < LIMITS_STEP / 2
+        ? current
+        : parseFloat(fromBar(bar).toFixed(3));
+    const x = limitAt(a, inversed ? softMax : softMin);
+    const y = limitAt(b, inversed ? softMin : softMax);
+    return [Math.min(x, y), Math.max(x, y)];
   };
   // The same, as a share of the bar from its left (or lower) end.
   const share = (value: number) => (toBar(value) - min) / (barMax - min);
@@ -623,6 +663,55 @@ const AxisControlCard = ({
     </Button>
   );
 
+  // The soft limits, on a bar laid out like the position bar: the left thumb
+  // is the Back (or Bottom) limit. Only for an axis that has them.
+  const limitsControl = softLimits && (
+    <Box mt="md">
+      <Group mb="xs">
+        <Text size="sm">Soft limits</Text>
+        <Text size="sm" c="dimmed">
+          {left.label}: {withUnit(left.limit)}, {right.label}:{" "}
+          {withUnit(right.limit)}
+        </Text>
+      </Group>
+      <Box mx={vertical ? undefined : "xs"}>
+        <RangeSlider
+          color={color}
+          min={min}
+          max={barMax}
+          step={LIMITS_STEP}
+          minRange={0}
+          value={[toBar(left.limit), toBar(right.limit)]}
+          // The two limits are written above the bar, so the thumbs carry
+          // no label of their own.
+          label={null}
+          onChange={([a, b]) => setLimitsDrag(toLimits(a, b))}
+          // Send once, when the drag ends, not on every step of it.
+          onChangeEnd={([a, b]) => {
+            const value = toLimits(a, b);
+            const sent = {
+              value,
+              basis: [reportedMin, reportedMax] as [number, number],
+            };
+            setLimitsDrag(null);
+            setLimitsSent(sent);
+            setAxisTravelRange.call({
+              logical_axis: axis,
+              lower: value[0],
+              upper: value[1],
+            });
+            // If the instrument never reports a change (e.g. the request was
+            // refused), fall back to what it does report.
+            setTimeout(
+              () => setLimitsSent((cur) => (cur === sent ? null : cur)),
+              3000,
+            );
+          }}
+        />
+      </Box>
+    </Box>
+  );
+
   const velocityControl = showVelocity && (
     <Box mt="md">
       <Group mb="xs">
@@ -695,6 +784,7 @@ const AxisControlCard = ({
             {goTo && goToLimit(left)}
           </Stack>
         </Group>
+        {limitsControl}
         {velocityControl}
       </Card>
     );
@@ -744,6 +834,7 @@ const AxisControlCard = ({
           {moveButton}
         </Group>
       </Group>
+      {limitsControl}
       {velocityControl}
     </Card>
   );

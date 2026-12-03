@@ -53,6 +53,18 @@ export const StageControlWidgetContract = {
       results: z.unknown(),
       kind: "action",
     },
+    // Sets the soft limits of an axis: the range its "go to" buttons use,
+    // here and at the instrument. Only an axis whose axis_settings has a
+    // travel_range accepts it.
+    setAxisTravelRange: {
+      params: z.object({
+        logical_axis: z.string(),
+        lower: z.number(),
+        upper: z.number(),
+      }),
+      results: z.unknown(),
+      kind: "action",
+    },
     stopAxis: {
       params: z.object({ logical_axis: z.string() }),
       results: z.unknown(),
