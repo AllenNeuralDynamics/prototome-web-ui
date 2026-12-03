@@ -142,9 +142,13 @@ export const MicrotomeControlWidgetView = ({
     localConfig && localConfig.basis === pushedConfig
       ? localConfig.config
       : (pushedConfig ?? initial.config ?? undefined);
-  // Mode as reported by the instrument, so a switch made in its local GUI shows here.
-  const mode: PrototomeMode = pushed.mode ?? initial.mode ?? "cutting";
+  // Mode as reported by the instrument, so a switch made in its local GUI
+  // shows here. A microtome without modes reports none: it gets no mode
+  // badge and no switch.
+  const mode: PrototomeMode | null = pushed.mode ?? initial.mode ?? null;
   const otherMode: PrototomeMode = mode === "cutting" ? "facing" : "cutting";
+  // What the start and stop buttons call the work.
+  const work = capitalize(mode ?? "cutting");
 
   // The state is only sent when it changes; until the first change after
   // this page was opened, the one-time read is shown.
@@ -212,25 +216,29 @@ export const MicrotomeControlWidgetView = ({
                   {currentState ?? "Unknown"}
                 </Badge>
               </Group>
-              <Group>
-                <Text size="sm">Current Mode:</Text>
-                <Badge
-                  color={mode === "cutting" ? "blue" : "red"}
-                  variant="light"
-                >
-                  {mode}
-                </Badge>
-              </Group>
+              {mode && (
+                <Group>
+                  <Text size="sm">Current Mode:</Text>
+                  <Badge
+                    color={mode === "cutting" ? "blue" : "red"}
+                    variant="light"
+                  >
+                    {mode}
+                  </Badge>
+                </Group>
+              )}
               <Stack>
-                <Button
-                  variant={mode === "cutting" ? "filled" : "outline"}
-                  color={mode === "cutting" ? undefined : "red"}
-                  onClick={() => setPrototomeMode.call({ value: otherMode })}
-                >
-                  Switch to {capitalize(otherMode)}
-                </Button>
+                {mode && (
+                  <Button
+                    variant={mode === "cutting" ? "filled" : "outline"}
+                    color={mode === "cutting" ? undefined : "red"}
+                    onClick={() => setPrototomeMode.call({ value: otherMode })}
+                  >
+                    Switch to {capitalize(otherMode)}
+                  </Button>
+                )}
                 <Button color="green" onClick={() => startCutting.call({})}>
-                  Start {capitalize(mode)}
+                  Start {work}
                 </Button>
                 <Button color="yellow" onClick={() => cutOne.call({})}>
                   Cut One
@@ -239,10 +247,10 @@ export const MicrotomeControlWidgetView = ({
                   color="orange"
                   onClick={() => stopCuttingSafely.call({})}
                 >
-                  Stop {capitalize(mode)} Safely
+                  Stop {work} Safely
                 </Button>
                 <Button color="red" onClick={() => stopCuttingNow.call({})}>
-                  Stop {capitalize(mode)} Now
+                  Stop {work} Now
                 </Button>
               </Stack>
             </Stack>

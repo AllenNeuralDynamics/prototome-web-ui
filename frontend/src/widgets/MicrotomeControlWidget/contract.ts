@@ -24,8 +24,10 @@ export const MicrotomeControlWidgetContract = {
     // Sent periodically by the instrument, so edits in its local GUI show up here.
     prototomeConfigUpdates: { results: z.unknown(), kind: "channel" },
     // Switches between cutting and facing; value is the mode to switch to.
+    // Only a microtome that reports a mode (approach_mode, in its config)
+    // can switch; the others ignore the call, and get no switch here.
     setPrototomeMode: {
-      params: z.object({ key: z.unknown().optional(), value: z.unknown() }),
+      params: z.object({ value: z.unknown() }),
       results: z.unknown(),
       kind: "action",
     },
