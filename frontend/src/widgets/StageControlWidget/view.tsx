@@ -49,6 +49,11 @@ type Side = "top" | "bottom" | "right";
 const AXIS_SIDES: Record<string, Side> = { Z: "right", Y: "bottom" };
 const sideOf = (axis: string): Side => AXIS_SIDES[axis] ?? "top";
 
+// The axes that have the "go to limit" and "go to middle" buttons, and their
+// soft limits marked on the bar. The others can only be stepped, or sent to a
+// typed position.
+const GO_TO_AXES = new Set(["Z"]);
+
 // Short names for the prototome config values marked on an axis bar.
 const SET_POINT_NAMES: Record<string, string> = {
   top_position_mm: "top",
@@ -72,7 +77,7 @@ const parseAxesInversed = (config: unknown): Record<string, boolean> => {
 
 // axis_settings from the prototome config. Per axis, all optional: the unit
 // of its positions, the highest speed to offer, and the soft limits that the
-// "go to" buttons use.
+// "go to" buttons use on the axes that have them.
 type AxisSettings = {
   unit?: string;
   maxSpeed?: number;
@@ -205,6 +210,7 @@ export const StageControlWidgetView = ({
       key={axis}
       axis={axis}
       vertical={sideOf(axis) === "right"}
+      goTo={GO_TO_AXES.has(axis)}
       unit={axisSettings[axis]?.unit ?? unit}
       inversed={axesInversed[axis] ?? false}
       position={positions[axis]}
@@ -322,6 +328,9 @@ type AxisControlCardProps = Pick<
   axis: string;
   // Draw the bar upright, with the controls beside it.
   vertical: boolean;
+  // Offer the "go to limit" and "go to middle" buttons, and mark the soft
+  // limits on the bar.
+  goTo: boolean;
   unit: string;
   inversed: boolean;
   position: number;
@@ -337,6 +346,7 @@ type AxisControlCardProps = Pick<
 const AxisControlCard = ({
   axis,
   vertical,
+  goTo,
   unit,
   inversed,
   position,
@@ -408,8 +418,9 @@ const AxisControlCard = ({
       : velocity);
   const color = getAxisColor(axis);
 
-  // Marks on the bar: the two soft limits, then any set point inside the range.
-  const marks = [
+  // Marks on the bar: the two soft limits where the axis has "go to" buttons,
+  // then any set point inside the range.
+  const limitMarks = [
     {
       at: left.limit,
       text: `${left.label} limit: ${withUnit(left.limit)}`,
@@ -420,6 +431,9 @@ const AxisControlCard = ({
       text: `${right.label} limit: ${withUnit(right.limit)}`,
       end: "right" as const,
     },
+  ];
+  const marks = [
+    ...(goTo ? limitMarks : []),
     ...setPoints
       .filter(({ value }) => value >= min && value <= barMax)
       .map(({ name, value }) => ({
@@ -666,19 +680,19 @@ const AxisControlCard = ({
           </Stack>
           {/* Each "go to" button is level with the part of the bar it goes
               to; the step and absolute moves sit between them. */}
-          <Stack justify="space-between" w={170}>
-            {goToLimit(right)}
+          <Stack justify={goTo ? "space-between" : "center"} gap="xl" w={170}>
+            {goTo && goToLimit(right)}
             <Stack gap="xs">
               {stepButton(right, true)}
               {stepInput}
               {stepButton(left, false)}
             </Stack>
-            {goToMiddle}
+            {goTo && goToMiddle}
             <Stack gap="xs">
               {positionInput}
               {moveButton}
             </Stack>
-            {goToLimit(left)}
+            {goTo && goToLimit(left)}
           </Stack>
         </Group>
         {velocityControl}
@@ -694,7 +708,8 @@ const AxisControlCard = ({
       className="bg-gray-50"
     >
       {header}
-      <Box mt={36} mb={30} mx="xs">
+      {/* Room above the bar for the position, and below it for mark labels. */}
+      <Box mt={36} mb={marks.length > 0 ? 30 : "xs"} mx="xs">
         {bar}
       </Box>
       {/* The two ends of the bar are the travel range. */}
@@ -709,11 +724,13 @@ const AxisControlCard = ({
           {right.label}: {withUnit(right.value)}
         </Text>
       </Group>
-      <Group justify="space-between" mt="xs">
-        {goToLimit(left)}
-        {goToMiddle}
-        {goToLimit(right)}
-      </Group>
+      {goTo && (
+        <Group justify="space-between" mt="xs">
+          {goToLimit(left)}
+          {goToMiddle}
+          {goToLimit(right)}
+        </Group>
+      )}
       {/* Steps from the current position on the left, a move to a typed
           position on the right. On a narrow page the second group wraps. */}
       <Group justify="space-between" mt="md">
