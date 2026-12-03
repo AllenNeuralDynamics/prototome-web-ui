@@ -100,6 +100,7 @@
         "axisVelocities": "prototome_axis_velocities",
         "getAxisVelocities": "get_axis_velocities",
         "getPrototomeConfig": "get_prototome_config",
+        "prototomeConfigUpdates": "prototome_config",
         "getAxisTravelRanges": "get_axis_travel_ranges",
         "getAxisMaxVelocity": "get_axis_max_velocity",
         "setAxisPosition": "set_axis_position",

@@ -14,6 +14,7 @@ export const StagesPage = () => {
       <StageControlWidget
         instanceId="stageControl1"
         unit={config.ui.unit}
+        axisVariableMapping={config.ui.axis_variable_mapping}
       />
       <Group
         style={{ display: "flex", justifyContent: "center", marginTop: "1rem" }}

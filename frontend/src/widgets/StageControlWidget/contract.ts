@@ -13,13 +13,16 @@ export const StageControlWidgetContract = {
       results: z.unknown(),
       kind: "data",
     },
-    // The prototome config. Only axes_inversed and axis_settings are read
-    // from it here.
+    // The prototome config. Read from it here: axes_inversed, axis_settings
+    // and the set points marked on the axis bars.
     getPrototomeConfig: {
       params: z.object({ key: z.unknown().optional() }),
       results: z.unknown(),
       kind: "data",
     },
+    // The same config, sent periodically by the instrument, so a limit or
+    // set point changed there shows up here.
+    prototomeConfigUpdates: { results: z.unknown(), kind: "channel" },
     getAxisTravelRanges: {
       params: z.object({}),
       results: z.unknown(),
