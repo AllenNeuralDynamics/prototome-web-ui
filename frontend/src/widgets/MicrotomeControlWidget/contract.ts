@@ -52,6 +52,9 @@ export const MicrotomeControlWidgetContract = {
       results: z.unknown(),
       kind: "action",
     },
+    // The microtome's encoder position, a number, as its own plot shows it:
+    // the cutting axis on the Prototome, encoder counts on other microtomes.
+    encoderPosition: { results: z.unknown(), kind: "channel" },
 
     // Camera
     cameraPrototome: { results: z.unknown(), kind: "video" },
@@ -116,13 +119,5 @@ export const MicrotomeControlWidgetContract = {
       kind: "action",
     },
     setGain: { params: cameraSetParams, results: z.unknown(), kind: "action" },
-
-    // Stage position
-    stagePositions: { results: z.unknown(), kind: "channel" },
-    getAxisTravelRanges: {
-      params: z.object({}),
-      results: z.unknown(),
-      kind: "data",
-    },
   },
 } as const;

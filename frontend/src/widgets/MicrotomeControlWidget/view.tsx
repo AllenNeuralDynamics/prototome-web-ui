@@ -2,14 +2,13 @@ import type { ResourcesForContract } from "@/widgets/framework";
 import { DrawableCamera } from "@/components/ui/DrawableCamera/DrawableCamera";
 import { useCameraRois } from "@/hooks/use-camera-rois";
 import { ControlRow } from "@/widgets/MicrotomeControlWidget/ControlRow";
+import { EncoderPlot } from "@/widgets/MicrotomeControlWidget/EncoderPlot";
 import "@/widgets/MicrotomeControlWidget/assets/rjsf-spacing.css";
 import {
   prototomeSchema,
   uiPrototomeSchema,
 } from "@/widgets/MicrotomeControlWidget/PrototomeConfigTypes";
-import { getAxisColor } from "@/utils/colorGrabber";
 import type { PrototomeConfig } from "@/types/prototomeConfig";
-import type { AxisVariableMapping } from "@/types/configTypes";
 import {
   Alert,
   Badge,
@@ -20,7 +19,6 @@ import {
   FileButton,
   Group,
   Select,
-  Slider,
   Stack,
   Text,
   Title,
@@ -31,13 +29,9 @@ import { useEffect, useMemo, useState } from "react";
 import { MicrotomeControlWidgetContract } from "./contract";
 
 type Resources = ResourcesForContract<typeof MicrotomeControlWidgetContract>;
-type VisConfig = Record<string, Record<string, unknown>>;
 
 export type MicrotomeControlWidgetProps = Resources & {
   instanceId: string;
-  unit?: string;
-  // Maps each prototome stage axis to the config keys shown as markers on its slider.
-  axisVariableMapping: AxisVariableMapping;
 };
 
 // Backend schemas are untyped, so narrow here.
@@ -68,29 +62,7 @@ const splitReported = (
 
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 
-const buildVisConfig = (
-  axes: string[],
-  prototomeConfig: PrototomeConfig,
-  axisVariableMapping: AxisVariableMapping,
-): VisConfig =>
-  Object.fromEntries(
-    axes.map((axis) => {
-      return [
-        axis,
-        Object.fromEntries(
-          // An axis without set points may be left out of the mapping.
-          (axisVariableMapping[axis] ?? []).map((key) => [
-            key,
-            prototomeConfig[key as keyof PrototomeConfig],
-          ]),
-        ),
-      ];
-    }),
-  );
-
 export const MicrotomeControlWidgetView = ({
-  unit = "mm",
-  axisVariableMapping,
   getPrototomeConfig,
   setPrototomeConfig,
   prototomeConfigUpdates,
@@ -100,6 +72,7 @@ export const MicrotomeControlWidgetView = ({
   cutOne,
   stopCuttingSafely,
   stopCuttingNow,
+  encoderPosition,
   cameraPrototome: { ref: cameraVideoRef },
   startLivestream,
   stopLivestream,
@@ -116,8 +89,6 @@ export const MicrotomeControlWidgetView = ({
   getRois,
   setRoi,
   roiChanged,
-  stagePositions,
-  getAxisTravelRanges,
 }: MicrotomeControlWidgetProps) => {
   // ROIs of the microtome camera, shown over the feed. Nothing is selected
   // at first, so a stray drag on the Home page cannot move an ROI.
@@ -165,10 +136,6 @@ export const MicrotomeControlWidgetView = ({
   // Mode as reported by the instrument, so a switch made in its local GUI shows here.
   const mode: PrototomeMode = pushed.mode ?? initial.mode ?? "cutting";
   const otherMode: PrototomeMode = mode === "cutting" ? "facing" : "cutting";
-  const axes = Object.keys(prototomeConfig?.axis_map ?? {});
-  const visConfig = prototomeConfig
-    ? buildVisConfig(axes, prototomeConfig, axisVariableMapping)
-    : null;
 
   // prototome_state messages are [timestamp, state].
   const currentState = String(
@@ -187,13 +154,6 @@ export const MicrotomeControlWidgetView = ({
     max: asNumber(getGainMax.data) ?? 0,
     step: gainStepOverride ?? asNumber(getGainStep.data) ?? 0,
   };
-
-  const positions =
-    (stagePositions.data as Record<string, number> | null) ?? {};
-  const ranges = getAxisTravelRanges.data as
-    | Record<string, number[]>
-    | undefined;
-  const hasAllPositions = axes.every((axis) => axis in positions);
 
   // Handlers
   // -------------------------------
@@ -370,21 +330,13 @@ export const MicrotomeControlWidgetView = ({
             </Box>
           </Card>
 
-          {/* Stage positions */}
-          {hasAllPositions && (
-            <div>
-              {axes.map((axis) => (
-                <AxisCard
-                  key={axis}
-                  axis={axis}
-                  range={ranges?.[axis]}
-                  position={positions[axis]}
-                  config={visConfig?.[axis]}
-                  unit={unit}
-                />
-              ))}
-            </div>
-          )}
+          {/* Encoder position over time, to follow the cut stroke */}
+          <EncoderPlot
+            value={asNumber(encoderPosition.data)}
+            count={encoderPosition.count}
+            cutTop={asNumber(prototomeConfig?.ep_cut_top)}
+            cutBottom={asNumber(prototomeConfig?.ep_cut_bottom)}
+          />
         </Stack>
       </Group>
     </div>
@@ -485,78 +437,4 @@ const clearEditedFields = () => {
   document
     .querySelectorAll(".edited-field")
     .forEach((el) => el.classList.remove("edited-field"));
-};
-
-// --------------------------------------------------------------------------------
-//  Axis position card
-// --------------------------------------------------------------------------------
-
-type AxisCardProps = {
-  axis: string;
-  position: number;
-  range: number[] | undefined;
-  config: Record<string, unknown> | undefined;
-  unit: string;
-};
-
-const AxisCard = ({ axis, position, range, config, unit }: AxisCardProps) => {
-  const [min, max] = range ?? [0, 0];
-  const color = getAxisColor(axis);
-  return (
-    <Card
-      shadow="xs"
-      padding="xl"
-      radius="md"
-      withBorder
-      className="bg-gray-50"
-    >
-      <Badge
-        size="lg"
-        color={color}
-        variant="filled"
-        className="w-16 text-center"
-        style={{ position: "absolute", top: 10, left: 10 }}
-      >
-        {axis.toUpperCase()}
-      </Badge>
-      <Slider
-        color={color}
-        value={parseFloat(position.toFixed(3))}
-        min={min}
-        max={max}
-        labelAlwaysOn
-        marks={[
-          { value: min, label: `Min: ${min} ${unit}` },
-          { value: max, label: `Max: ${max} ${unit}` },
-          ...Object.entries(config ?? {}).map(([key, value]) => ({
-            value: Number(value),
-            label: `${key}: ${value}`,
-          })),
-        ]}
-        mt="70px"
-        mb="30px"
-        ml="-20px"
-        mr="20px"
-        styles={{
-          label: {
-            top: "calc(100% + 10px)",
-            transform: "translateX(-50%)",
-            whiteSpace: "nowrap",
-          },
-          bar: { backgroundColor: "transparent" },
-          mark: { backgroundColor: color },
-          markLabel: {
-            position: "absolute",
-            transform: "rotate(-45deg)",
-            transformOrigin: "bottom right",
-            textAlign: "center",
-            maxWidth: "55px",
-            fontSize: 10,
-            marginLeft: "0px",
-            marginTop: "-60px",
-          },
-        }}
-      />
-    </Card>
-  );
 };

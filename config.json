@@ -122,6 +122,7 @@
         "cutOne": "cut_one",
         "stopCuttingSafely": "stop_cutting_safely",
         "stopCuttingNow": "stop_cutting_now",
+        "encoderPosition": "microtome_encoder_position",
         "cameraPrototome": "camera_prototome",
         "getRois": "microtome_get_roi",
         "setRoi": "microtome_set_roi",
@@ -137,9 +138,7 @@
         "getGainMin": "camera_prototome_get_gain_min",
         "getGainStep": "camera_prototome_get_gain_step",
         "setExposure": "camera_prototome_set_exposure",
-        "setGain": "camera_prototome_set_gain",
-        "stagePositions": "prototome_stage_positions",
-        "getAxisTravelRanges": "get_axis_travel_ranges"
+        "setGain": "camera_prototome_set_gain"
       }
     },
     "stateMachines1": {
