@@ -31,7 +31,14 @@ export const MicrotomeControlWidgetContract = {
     },
 
     // State control
-    prototomeState: { results: z.unknown(), kind: "channel" },
+    // The microtome's own state, as [name, state], sent when it changes.
+    microtomeState: { results: z.unknown(), kind: "channel" },
+    // The same state, read once: it is only sent when it changes.
+    getMicrotomeState: {
+      params: z.object({}),
+      results: z.unknown(),
+      kind: "data",
+    },
     startCutting: {
       params: stateEventParams,
       results: z.unknown(),

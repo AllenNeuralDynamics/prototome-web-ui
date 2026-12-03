@@ -62,12 +62,21 @@ const splitReported = (
 
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 
+// The state in a state message, [name, state], or else the state that was
+// read when the page opened; null when there is neither.
+const stateOf = (message: unknown, read: unknown): string | null => {
+  if (Array.isArray(message) && typeof message[1] === "string")
+    return message[1];
+  return typeof read === "string" ? read : null;
+};
+
 export const MicrotomeControlWidgetView = ({
   getPrototomeConfig,
   setPrototomeConfig,
   prototomeConfigUpdates,
   setPrototomeMode,
-  prototomeState,
+  microtomeState,
+  getMicrotomeState,
   startCutting,
   cutOne,
   stopCuttingSafely,
@@ -137,10 +146,15 @@ export const MicrotomeControlWidgetView = ({
   const mode: PrototomeMode = pushed.mode ?? initial.mode ?? "cutting";
   const otherMode: PrototomeMode = mode === "cutting" ? "facing" : "cutting";
 
-  // prototome_state messages are [timestamp, state].
-  const currentState = String(
-    (prototomeState.data as unknown[] | null)?.[1] ?? "Paused",
-  );
+  // The state is only sent when it changes; until the first change after
+  // this page was opened, the one-time read is shown.
+  const currentState = stateOf(microtomeState.data, getMicrotomeState.data);
+  // Read the state again each time this page is opened: a cached read can
+  // be older than a change made since.
+  useEffect(() => {
+    getMicrotomeState.refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const exposure = exposureOverride ?? asNumber(getExposure.data) ?? 0;
   const gain = gainOverride ?? asNumber(getGain.data) ?? 0;
@@ -194,8 +208,8 @@ export const MicrotomeControlWidgetView = ({
             <Stack>
               <Group>
                 <Text size="sm">Current State:</Text>
-                <Badge color="green" variant="light">
-                  {currentState}
+                <Badge color={currentState ? "green" : "gray"} variant="light">
+                  {currentState ?? "Unknown"}
                 </Badge>
               </Group>
               <Group>

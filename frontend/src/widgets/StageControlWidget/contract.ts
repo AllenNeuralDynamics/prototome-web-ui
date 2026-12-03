@@ -23,6 +23,15 @@ export const StageControlWidgetContract = {
     // The same config, sent periodically by the instrument, so a limit or
     // set point changed there shows up here.
     prototomeConfigUpdates: { results: z.unknown(), kind: "channel" },
+    // The state of the Prototome's cut cycle, as [name, state], sent when
+    // it changes.
+    prototomeState: { results: z.unknown(), kind: "channel" },
+    // The same state, read once: it is only sent when it changes.
+    getPrototomeState: {
+      params: z.object({}),
+      results: z.unknown(),
+      kind: "data",
+    },
     getAxisTravelRanges: {
       params: z.object({}),
       results: z.unknown(),

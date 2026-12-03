@@ -145,6 +145,8 @@ export const StageControlWidgetView = ({
   getAxisVelocities,
   getPrototomeConfig,
   prototomeConfigUpdates,
+  prototomeState,
+  getPrototomeState,
   getAxisTravelRanges,
   getAxisMaxVelocity,
   setAxisPosition,
@@ -206,6 +208,12 @@ export const StageControlWidgetView = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [axesKey]);
+  // Read the state again each time this page is opened: a cached read can
+  // be older than a change made since.
+  useEffect(() => {
+    getPrototomeState.refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!positions || !axes.every((axis) => axis in positions)) return null;
   if (!ranges || !velocities || !maxVelocities) return null;
@@ -252,7 +260,9 @@ export const StageControlWidgetView = ({
     >
       <Stack gap="md" style={{ flex: 1, minWidth: 0 }}>
         {onSide("top").map(card)}
-        <PrototomeDrawing />
+        <PrototomeDrawing
+          state={stateOf(prototomeState.data, getPrototomeState.data)}
+        />
         {onSide("bottom").map(card)}
       </Stack>
       {rightAxes.length > 0 && (
@@ -288,14 +298,33 @@ const DRAWING_END_LABELS = [
   { text: VERTICAL_ENDS.left.label, x: 174, y: 116, anchor: "start" },
 ] as const;
 
-const PrototomeDrawing = () => (
+// The state in a state message, [name, state], or else the state that was
+// read when the page opened; null when there is neither.
+const stateOf = (message: unknown, read: unknown): string | null => {
+  if (Array.isArray(message) && typeof message[1] === "string")
+    return message[1];
+  return typeof read === "string" ? read : null;
+};
+
+// `state` is the state of the cut cycle, shown in the top left corner;
+// null when the instrument has not reported one.
+const PrototomeDrawing = ({ state }: { state: string | null }) => (
   <Card
     shadow="xs"
     padding="md"
     radius="md"
     withBorder
     className="bg-gray-50"
+    style={{ position: "relative" }}
   >
+    <Badge
+      variant="light"
+      color={state === null || state === "Pause" ? "gray" : "green"}
+      title="State of the Prototome's cut cycle"
+      style={{ position: "absolute", top: 10, left: 10 }}
+    >
+      {state === null ? "State unknown" : state.replace(/_/g, " ")}
+    </Badge>
     <svg
       viewBox="-1 -1 206 134"
       role="img"
