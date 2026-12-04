@@ -40,25 +40,36 @@ const asNumber = (value: unknown) =>
 
 type PrototomeMode = "cutting" | "facing";
 
-// The instrument reports its mode (approach_mode) alongside the config. Split it
-// off, because the config form rejects keys that are not in its schema. The
-// same goes for axes_inversed and axis_settings, which only the Stages tab uses.
+// The instrument reports its mode (approach_mode) and the number of sections
+// cut so far (section_count) alongside the config. Split them off, because the
+// config form rejects keys that are not in its schema. The same goes for
+// axes_inversed and axis_settings, which only the Stages tab uses.
 const splitReported = (
   reported: unknown,
-): { config: PrototomeConfig | null; mode: PrototomeMode | undefined } => {
+): {
+  config: PrototomeConfig | null;
+  mode: PrototomeMode | undefined;
+  sectionCount: number | undefined;
+} => {
   if (!reported || typeof reported !== "object")
-    return { config: null, mode: undefined };
-  const { approach_mode: mode, ...config } = reported as Record<
-    string,
-    unknown
-  >;
+    return { config: null, mode: undefined, sectionCount: undefined };
+  const {
+    approach_mode: mode,
+    section_count: sectionCount,
+    ...config
+  } = reported as Record<string, unknown>;
   delete config.axes_inversed;
   delete config.axis_settings;
   return {
     config: config as unknown as PrototomeConfig,
     mode: mode === "cutting" || mode === "facing" ? mode : undefined,
+    sectionCount: asNumber(sectionCount),
   };
 };
+
+// A number as the readout shows it: at most three decimals, or a dash.
+const readout = (value: number | undefined) =>
+  value === undefined ? "–" : String(parseFloat(value.toFixed(3)));
 
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 
@@ -149,6 +160,10 @@ export const MicrotomeControlWidgetView = ({
   const otherMode: PrototomeMode = mode === "cutting" ? "facing" : "cutting";
   // What the start and stop buttons call the work.
   const work = capitalize(mode ?? "cutting");
+  // The cut readout above the camera shows what the instrument reports, not
+  // values that are edited in the form here but not submitted yet.
+  const reportedConfig = pushedConfig ?? initial.config;
+  const sectionCount = pushed.sectionCount ?? initial.sectionCount;
 
   // The state is only sent when it changes; until the first change after
   // this page was opened, the one-time read is shown.
@@ -266,6 +281,22 @@ export const MicrotomeControlWidgetView = ({
             withBorder
             className="bg-gray-50"
           >
+            {/* Cut readout, large enough to read from across the room */}
+            <Card.Section inheritPadding py="xs">
+              <Group justify="space-around" wrap="nowrap">
+                <CutReadout label="Sections cut" value={sectionCount} />
+                <CutReadout
+                  label="Cut speed"
+                  value={asNumber(reportedConfig?.cut_speed)}
+                  unit="mm/s"
+                />
+                <CutReadout
+                  label="Thickness"
+                  value={asNumber(reportedConfig?.section_thickness)}
+                  unit="nm"
+                />
+              </Group>
+            </Card.Section>
             <Card.Section>
               {/* Dragging redraws the ROI chosen below; with none chosen it does nothing. */}
               <DrawableCamera
@@ -364,6 +395,28 @@ export const MicrotomeControlWidgetView = ({
     </div>
   );
 };
+
+// --------------------------------------------------------------------------------
+//  Cut readout
+// --------------------------------------------------------------------------------
+
+type CutReadoutProps = {
+  label: string;
+  value: number | undefined;
+  unit?: string;
+};
+
+const CutReadout = ({ label, value, unit }: CutReadoutProps) => (
+  <Group gap="xs" align="baseline" wrap="nowrap">
+    <Text size="md" c="dimmed">
+      {label}
+    </Text>
+    <Text fz={36} fw={700} lh={1.1}>
+      {readout(value)}
+    </Text>
+    {unit && <Text size="lg">{unit}</Text>}
+  </Group>
+);
 
 // --------------------------------------------------------------------------------
 //  Prototome config form
