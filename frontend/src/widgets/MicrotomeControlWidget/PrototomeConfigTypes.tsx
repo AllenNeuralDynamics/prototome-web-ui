@@ -30,9 +30,6 @@ export const prototomeSchema: RJSFSchema = {
     retract_distance: {
       type: "number",
     },
-    retract_piezo_distance: {
-      type: "number",
-    },
     retract_speed: {
       type: "number",
     },
@@ -66,7 +63,6 @@ export const prototomeSchema: RJSFSchema = {
     "ep_cut_bottom",
     "ep_cut_top",
     "retract_distance",
-    "retract_piezo_distance",
     "retract_speed",
     "retract_time_ok_count",
     "safe_pause_range",
@@ -103,19 +99,15 @@ export const uiPrototomeSchema = {
   },
   ep_cut_bottom: {
     "ui:widget": "updown",
-    "ui:title": "Epoxy Cut Bottom",
+    "ui:title": "Cut Window Bottom (mm)",
   },
   ep_cut_top: {
     "ui:widget": "updown",
-    "ui:title": "Epoxy Cut Top",
+    "ui:title": "Cut Window Top (mm)",
   },
   retract_distance: {
     "ui:widget": "updown",
     "ui:title": "Retract Distance",
-  },
-  retract_piezo_distance: {
-    "ui:widget": "updown",
-    "ui:title": "Retract Piezo Distance",
   },
   retract_speed: {
     "ui:widget": "updown",

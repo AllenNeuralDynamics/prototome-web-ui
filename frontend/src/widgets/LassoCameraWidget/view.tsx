@@ -1,10 +1,17 @@
 import type { ResourcesForContract } from "@/widgets/framework";
 import { DrawableCamera } from "@/components/ui/DrawableCamera/DrawableCamera";
-import { useRoiStore } from "@/stores/roiStore";
-import { Button, Group, Select, Slider, Stack, Text } from "@mantine/core";
-import { useEffect, useState } from "react";
+import { useCameraRois } from "@/hooks/use-camera-rois";
+import {
+  Alert,
+  Button,
+  Group,
+  Select,
+  Slider,
+  Stack,
+  Text,
+} from "@mantine/core";
+import { useState } from "react";
 import { LassoCameraWidgetContract } from "./contract";
-
 
 export type LassoCameraWidgetProps = ResourcesForContract<
   typeof LassoCameraWidgetContract
@@ -13,35 +20,34 @@ export type LassoCameraWidgetProps = ResourcesForContract<
 };
 
 export const LassoCameraWidgetView = ({
-  cameraLasso,
+  cameraLasso: { ref: cameraVideoRef },
   startLivestream,
   stopLivestream,
   setAutoWb,
   getExposure,
   getGain,
   getRois,
+  setRoi,
+  roiChanged,
   setExposure,
   setGain,
 }: LassoCameraWidgetProps) => {
   // Local state
   // -------------------------------
-  const roiData =
-    typeof getRois.data === "object" && getRois.data !== null
-      ? (getRois.data as Record<string, unknown>)
-      : {};
-  const listOfRois = Object.keys(roiData).map((id) => ({
-    id,
-    name: id,
-  }));
-
   const [exposureOverride, setExposureOverride] = useState<number | null>(null);
   const [gainOverride, setGainOverride] = useState<number | null>(null);
-  const [roiId, setRoiId] = useState<string>(listOfRois[0]?.id ?? "");
+  const [selectedRoi, setSelectedRoi] = useState<string>("");
 
-  // Store state
+  // ROIs
   // -------------------------------
-  const { rois, selectedRoi, addRoi, updateRoi, setSelectedRoi } =
-    useRoiStore();
+  const { rois, roiNames, redrawRoi, cycleRoiColor } = useCameraRois(
+    getRois,
+    roiChanged,
+    setRoi,
+  );
+  const roiId = roiNames.includes(selectedRoi)
+    ? selectedRoi
+    : (roiNames[0] ?? "");
 
   // Derived values
   // -------------------------------
@@ -51,19 +57,6 @@ export const LassoCameraWidgetView = ({
     (typeof getExposure.data === "number" ? getExposure.data : 0);
   const gainValue =
     gainOverride ?? (typeof getGain.data === "number" ? getGain.data : 0);
-
-  // Effects
-  // -------------------------------
-  useEffect(() => {
-    // Initialize ROIs once the backend data arrives, if none exist yet
-    if (rois.length > 0 || listOfRois.length === 0) return;
-    for (const r of listOfRois) {
-      addRoi({ id: r.id, name: r.name, colorIndex: 0, positions: null });
-    }
-    setRoiId(listOfRois[0].id);
-    setSelectedRoi(listOfRois[0].id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listOfRois.length]); // run when ROI data first loads
 
   // Handlers
   // -------------------------------
@@ -77,16 +70,6 @@ export const LassoCameraWidgetView = ({
     setGain.call({ value });
   }
 
-  function handleROI(value: string) {
-    setRoiId(value);
-    setSelectedRoi(value);
-  }
-
-  function handleToggleColor() {
-    const currentColorIndex = rois.find((r) => r.id === roiId)?.colorIndex || 0;
-    updateRoi(roiId, { colorIndex: currentColorIndex + 1 });
-  }
-
   return (
     <Stack gap="xs">
       {/* Camera */}
@@ -94,7 +77,7 @@ export const LassoCameraWidgetView = ({
         <DrawableCamera
           video={
             <video
-              ref={cameraLasso.ref}
+              ref={cameraVideoRef}
               muted
               autoPlay
               playsInline
@@ -108,10 +91,15 @@ export const LassoCameraWidgetView = ({
               }}
             />
           }
-          selectedRoi={selectedRoi}
-          onRoiStateChange={(id, newRoi) => updateRoi(id, newRoi)}
+          selectedRoi={roiId}
+          onRoiDrawn={redrawRoi}
           rois={rois}
         />
+        {setRoi.error && (
+          <Alert color="red" title="ROI was not saved" p="xs">
+            {setRoi.error.message}
+          </Alert>
+        )}
         <Group justify="space-between" gap="xs">
           <Group gap="xs">
             <Button size="compact-xs" onClick={() => startLivestream.call({})}>
@@ -179,14 +167,18 @@ export const LassoCameraWidgetView = ({
           <Select
             size="xs"
             value={roiId}
-            data={listOfRois.map((roi) => ({ value: roi.id, label: roi.name }))}
+            data={roiNames}
             onChange={(value) => {
-              if (value !== null) handleROI(value);
+              if (value !== null) setSelectedRoi(value);
             }}
             clearable={false}
             allowDeselect={false}
           />
-          <Button size="compact-xs" onClick={handleToggleColor}>
+          <Button
+            size="compact-xs"
+            disabled={!roiId}
+            onClick={() => cycleRoiColor(roiId)}
+          >
             Toggle Color
           </Button>
         </Group>

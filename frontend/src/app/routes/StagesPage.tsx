@@ -14,6 +14,7 @@ export const StagesPage = () => {
       <StageControlWidget
         instanceId="stageControl1"
         unit={config.ui.unit}
+        axisVariableMapping={config.ui.axis_variable_mapping}
       />
       <Group
         style={{ display: "flex", justifyContent: "center", marginTop: "1rem" }}
@@ -25,14 +26,6 @@ export const StagesPage = () => {
           }}
         >
           Stop all axes
-        </Button>
-        <Button
-          color="blue"
-          onClick={() => {
-            api.post("/home_all_axes");
-          }}
-        >
-          Home all axes
         </Button>
       </Group>
     </Stack>

@@ -21,9 +21,26 @@ export const MicrotomeControlWidgetContract = {
       results: z.unknown(),
       kind: "action",
     },
+    // Sent periodically by the instrument, so edits in its local GUI show up here.
+    prototomeConfigUpdates: { results: z.unknown(), kind: "channel" },
+    // Switches between cutting and facing; value is the mode to switch to.
+    // Only a microtome that reports a mode (approach_mode, in its config)
+    // can switch; the others ignore the call, and get no switch here.
+    setPrototomeMode: {
+      params: z.object({ value: z.unknown() }),
+      results: z.unknown(),
+      kind: "action",
+    },
 
     // State control
-    prototomeState: { results: z.unknown(), kind: "channel" },
+    // The microtome's own state, as [name, state], sent when it changes.
+    microtomeState: { results: z.unknown(), kind: "channel" },
+    // The same state, read once: it is only sent when it changes.
+    getMicrotomeState: {
+      params: z.object({}),
+      results: z.unknown(),
+      kind: "data",
+    },
     startCutting: {
       params: stateEventParams,
       results: z.unknown(),
@@ -44,9 +61,29 @@ export const MicrotomeControlWidgetContract = {
       results: z.unknown(),
       kind: "action",
     },
+    // The microtome's encoder position, a number, as its own plot shows it:
+    // the cutting axis on the Prototome, encoder counts on other microtomes.
+    encoderPosition: { results: z.unknown(), kind: "channel" },
 
     // Camera
     cameraPrototome: { results: z.unknown(), kind: "video" },
+    // ROIs of the camera's window: { name: fields }, then live changes
+    // as [window, name, fields].
+    getRois: {
+      params: z.object({ window: z.string().nullable().optional() }),
+      results: z.record(z.string(), z.record(z.string(), z.unknown())),
+      kind: "data",
+    },
+    roiChanged: { results: z.unknown(), kind: "channel" },
+    // Partial update of one ROI, in camera image pixels.
+    setRoi: {
+      params: z.object({
+        roi_name: z.string(),
+        roi: z.record(z.string(), z.unknown()).nullable().optional(),
+      }),
+      results: z.record(z.string(), z.unknown()),
+      kind: "action",
+    },
     startLivestream: {
       params: z.object({}),
       results: z.unknown(),
@@ -91,13 +128,5 @@ export const MicrotomeControlWidgetContract = {
       kind: "action",
     },
     setGain: { params: cameraSetParams, results: z.unknown(), kind: "action" },
-
-    // Stage position
-    stagePositions: { results: z.unknown(), kind: "channel" },
-    getAxisTravelRanges: {
-      params: z.object({}),
-      results: z.unknown(),
-      kind: "data",
-    },
   },
 } as const;

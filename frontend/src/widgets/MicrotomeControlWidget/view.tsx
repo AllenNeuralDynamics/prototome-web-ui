@@ -1,14 +1,16 @@
 import type { ResourcesForContract } from "@/widgets/framework";
+import { DrawableCamera } from "@/components/ui/DrawableCamera/DrawableCamera";
+import { useCameraRois } from "@/hooks/use-camera-rois";
 import { ControlRow } from "@/widgets/MicrotomeControlWidget/ControlRow";
+import { EncoderPlot } from "@/widgets/MicrotomeControlWidget/EncoderPlot";
 import "@/widgets/MicrotomeControlWidget/assets/rjsf-spacing.css";
 import {
   prototomeSchema,
   uiPrototomeSchema,
 } from "@/widgets/MicrotomeControlWidget/PrototomeConfigTypes";
-import { getAxisColor } from "@/utils/colorGrabber";
 import type { PrototomeConfig } from "@/types/prototomeConfig";
-import type { AxisVariableMapping } from "@/types/configTypes";
 import {
+  Alert,
   Badge,
   Box,
   Button,
@@ -16,59 +18,81 @@ import {
   Divider,
   FileButton,
   Group,
-  Slider,
+  Select,
   Stack,
   Text,
   Title,
 } from "@mantine/core";
 import Form from "@rjsf/mantine";
 import validator from "@rjsf/validator-ajv8";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MicrotomeControlWidgetContract } from "./contract";
 
 type Resources = ResourcesForContract<typeof MicrotomeControlWidgetContract>;
-type VisConfig = Record<string, Record<string, unknown>>;
 
 export type MicrotomeControlWidgetProps = Resources & {
   instanceId: string;
-  unit?: string;
-  // Maps each prototome stage axis to the config keys shown as markers on its slider.
-  axisVariableMapping: AxisVariableMapping;
 };
 
 // Backend schemas are untyped, so narrow here.
 const asNumber = (value: unknown) =>
   typeof value === "number" ? value : undefined;
 
-const buildVisConfig = (
-  axes: string[],
-  prototomeConfig: PrototomeConfig,
-  axisVariableMapping: AxisVariableMapping,
-): VisConfig =>
-  Object.fromEntries(
-    axes.map((axis) => {
-      return [
-        axis,
-        Object.fromEntries(
-          axisVariableMapping[axis].map((key) => [
-            key,
-            prototomeConfig[key as keyof PrototomeConfig],
-          ]),
-        ),
-      ];
-    }),
-  );
+type PrototomeMode = "cutting" | "facing";
+
+// The instrument reports its mode (approach_mode) and the number of sections
+// cut so far (section_count) alongside the config. Split them off, because the
+// config form rejects keys that are not in its schema. The same goes for
+// axes_inversed and axis_settings, which only the Stages tab uses.
+const splitReported = (
+  reported: unknown,
+): {
+  config: PrototomeConfig | null;
+  mode: PrototomeMode | undefined;
+  sectionCount: number | undefined;
+} => {
+  if (!reported || typeof reported !== "object")
+    return { config: null, mode: undefined, sectionCount: undefined };
+  const {
+    approach_mode: mode,
+    section_count: sectionCount,
+    ...config
+  } = reported as Record<string, unknown>;
+  delete config.axes_inversed;
+  delete config.axis_settings;
+  return {
+    config: config as unknown as PrototomeConfig,
+    mode: mode === "cutting" || mode === "facing" ? mode : undefined,
+    sectionCount: asNumber(sectionCount),
+  };
+};
+
+// A number as the readout shows it: at most three decimals, or a dash.
+const readout = (value: number | undefined) =>
+  value === undefined ? "–" : String(parseFloat(value.toFixed(3)));
+
+const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+// The state in a state message, [name, state], or else the state that was
+// read when the page opened; null when there is neither.
+const stateOf = (message: unknown, read: unknown): string | null => {
+  if (Array.isArray(message) && typeof message[1] === "string")
+    return message[1];
+  return typeof read === "string" ? read : null;
+};
 
 export const MicrotomeControlWidgetView = ({
-  unit = "mm",
-  axisVariableMapping,
   getPrototomeConfig,
   setPrototomeConfig,
-  prototomeState,
+  prototomeConfigUpdates,
+  setPrototomeMode,
+  microtomeState,
+  getMicrotomeState,
   startCutting,
   cutOne,
   stopCuttingSafely,
   stopCuttingNow,
+  encoderPosition,
   cameraPrototome: { ref: cameraVideoRef },
   startLivestream,
   stopLivestream,
@@ -82,9 +106,23 @@ export const MicrotomeControlWidgetView = ({
   getGainStep,
   setExposure,
   setGain,
-  stagePositions,
-  getAxisTravelRanges,
+  getRois,
+  setRoi,
+  roiChanged,
 }: MicrotomeControlWidgetProps) => {
+  // ROIs of the microtome camera, shown over the feed. Nothing is selected
+  // at first, so a stray drag on the Home page cannot move an ROI.
+  const { rois, roiNames, redrawRoi, cycleRoiColor } = useCameraRois(
+    getRois,
+    roiChanged,
+    setRoi,
+  );
+  const [selectedRoi, setSelectedRoi] = useState<string | null>(null);
+  const editedRoi =
+    selectedRoi !== null && roiNames.includes(selectedRoi)
+      ? selectedRoi
+      : undefined;
+
   // Local state
   // -------------------------------
   const [exposureOverride, setExposureOverride] = useState<number | null>(null);
@@ -93,22 +131,49 @@ export const MicrotomeControlWidgetView = ({
     number | null
   >(null);
   const [gainStepOverride, setGainStepOverride] = useState<number | null>(null);
-  // Set by file load or submit; otherwise the backend config is used.
-  const [localConfig, setLocalConfig] = useState<PrototomeConfig | null>(null);
+  // Set by file load or submit; otherwise the backend config is used. `basis` is the
+  // pushed config that was current at the time, so a changed push supersedes it.
+  const [localConfig, setLocalConfig] = useState<{
+    config: PrototomeConfig;
+    basis: PrototomeConfig | null;
+  } | null>(null);
 
   // Derived values
   // -------------------------------
-  const prototomeConfig =
-    localConfig ?? (getPrototomeConfig.data as PrototomeConfig | undefined);
-  const axes = Object.keys(prototomeConfig?.axis_map ?? {});
-  const visConfig = prototomeConfig
-    ? buildVisConfig(axes, prototomeConfig, axisVariableMapping)
-    : null;
-
-  // prototome_state messages are [timestamp, state].
-  const currentState = String(
-    (prototomeState.data as unknown[] | null)?.[1] ?? "Paused",
+  // The instrument sends the whole reported config about once a second. Keep the
+  // same object while its content is unchanged, so the form is not reset every tick.
+  const pushed = splitReported(prototomeConfigUpdates.data);
+  const initial = splitReported(getPrototomeConfig.data);
+  const pushedJson = JSON.stringify(pushed.config);
+  const pushedConfig = useMemo(
+    () => JSON.parse(pushedJson) as PrototomeConfig | null,
+    [pushedJson],
   );
+  const prototomeConfig =
+    localConfig && localConfig.basis === pushedConfig
+      ? localConfig.config
+      : (pushedConfig ?? initial.config ?? undefined);
+  // Mode as reported by the instrument, so a switch made in its local GUI
+  // shows here. A microtome without modes reports none: it gets no mode
+  // badge and no switch.
+  const mode: PrototomeMode | null = pushed.mode ?? initial.mode ?? null;
+  const otherMode: PrototomeMode = mode === "cutting" ? "facing" : "cutting";
+  // What the start and stop buttons call the work.
+  const work = capitalize(mode ?? "cutting");
+  // The cut readout above the camera shows what the instrument reports, not
+  // values that are edited in the form here but not submitted yet.
+  const reportedConfig = pushedConfig ?? initial.config;
+  const sectionCount = pushed.sectionCount ?? initial.sectionCount;
+
+  // The state is only sent when it changes; until the first change after
+  // this page was opened, the one-time read is shown.
+  const currentState = stateOf(microtomeState.data, getMicrotomeState.data);
+  // Read the state again each time this page is opened: a cached read can
+  // be older than a change made since.
+  useEffect(() => {
+    getMicrotomeState.refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const exposure = exposureOverride ?? asNumber(getExposure.data) ?? 0;
   const gain = gainOverride ?? asNumber(getGain.data) ?? 0;
@@ -122,13 +187,6 @@ export const MicrotomeControlWidgetView = ({
     max: asNumber(getGainMax.data) ?? 0,
     step: gainStepOverride ?? asNumber(getGainStep.data) ?? 0,
   };
-
-  const positions =
-    (stagePositions.data as Record<string, number> | null) ?? {};
-  const ranges = getAxisTravelRanges.data as
-    | Record<string, number[]>
-    | undefined;
-  const hasAllPositions = axes.every((axis) => axis in positions);
 
   // Handlers
   // -------------------------------
@@ -153,7 +211,9 @@ export const MicrotomeControlWidgetView = ({
         <Stack align="stretch">
           <PrototomeConfigCard
             config={prototomeConfig}
-            onConfigChange={setLocalConfig}
+            onConfigChange={(config) =>
+              setLocalConfig({ config, basis: pushedConfig })
+            }
             setPrototomeConfig={setPrototomeConfig}
           />
           <Card
@@ -167,16 +227,34 @@ export const MicrotomeControlWidgetView = ({
             <Stack>
               <Group>
                 <Text size="sm">Current State:</Text>
-                <Badge color="green" variant="light">
-                  {currentState}
+                <Badge color={currentState ? "green" : "gray"} variant="light">
+                  {currentState ?? "Unknown"}
                 </Badge>
               </Group>
+              {mode && (
+                <Group>
+                  <Text size="sm">Current Mode:</Text>
+                  <Badge
+                    color={mode === "cutting" ? "blue" : "red"}
+                    variant="light"
+                  >
+                    {mode}
+                  </Badge>
+                </Group>
+              )}
               <Stack>
-                <Button>Switch to Facing</Button>
+                {mode && (
+                  <Button
+                    variant={mode === "cutting" ? "filled" : "outline"}
+                    color={mode === "cutting" ? undefined : "red"}
+                    onClick={() => setPrototomeMode.call({ value: otherMode })}
+                  >
+                    Switch to {capitalize(otherMode)}
+                  </Button>
+                )}
                 <Button color="green" onClick={() => startCutting.call({})}>
-                  Start Cutting
+                  Start {work}
                 </Button>
-                <Button color="yellowgreen">Repeat Cut</Button>
                 <Button color="yellow" onClick={() => cutOne.call({})}>
                   Cut One
                 </Button>
@@ -184,10 +262,10 @@ export const MicrotomeControlWidgetView = ({
                   color="orange"
                   onClick={() => stopCuttingSafely.call({})}
                 >
-                  Stop Cutting Safely
+                  Stop {work} Safely
                 </Button>
                 <Button color="red" onClick={() => stopCuttingNow.call({})}>
-                  Stop Cutting Now
+                  Stop {work} Now
                 </Button>
               </Stack>
             </Stack>
@@ -203,17 +281,72 @@ export const MicrotomeControlWidgetView = ({
             withBorder
             className="bg-gray-50"
           >
+            {/* Cut readout, large enough to read from across the room */}
+            <Card.Section inheritPadding py="xs">
+              <Group justify="space-around" wrap="nowrap">
+                <CutReadout label="Sections cut" value={sectionCount} />
+                <CutReadout
+                  label="Cut speed"
+                  value={asNumber(reportedConfig?.cut_speed)}
+                  unit="mm/s"
+                />
+                <CutReadout
+                  label="Thickness"
+                  value={asNumber(reportedConfig?.section_thickness)}
+                  unit="nm"
+                />
+              </Group>
+            </Card.Section>
             <Card.Section>
-              <video
-                ref={cameraVideoRef}
-                muted
-                autoPlay
-                playsInline
-                width={768}
-                height={576}
-                style={{ border: "1px solid black" }}
+              {/* Dragging redraws the ROI chosen below; with none chosen it does nothing. */}
+              <DrawableCamera
+                video={
+                  <video
+                    ref={cameraVideoRef}
+                    muted
+                    autoPlay
+                    playsInline
+                    width={768}
+                    height={576}
+                    style={{ display: "block", border: "1px solid black" }}
+                  />
+                }
+                rois={rois}
+                selectedRoi={editedRoi}
+                onRoiDrawn={redrawRoi}
               />
             </Card.Section>
+
+            {roiNames.length > 0 && (
+              <Group mt="sm" gap="xs">
+                <Text size="xs">Edit ROI:</Text>
+                <Select
+                  size="xs"
+                  placeholder="None (view only)"
+                  value={editedRoi ?? null}
+                  data={roiNames}
+                  onChange={setSelectedRoi}
+                  clearable
+                />
+                <Button
+                  size="compact-xs"
+                  disabled={!editedRoi}
+                  onClick={() => editedRoi && cycleRoiColor(editedRoi)}
+                >
+                  Toggle Color
+                </Button>
+                {editedRoi && (
+                  <Text size="xs" c="dimmed">
+                    Drag on the image to redraw it.
+                  </Text>
+                )}
+              </Group>
+            )}
+            {setRoi.error && (
+              <Alert color="red" title="ROI was not saved" p="xs" mt="xs">
+                {setRoi.error.message}
+              </Alert>
+            )}
 
             <Group mt="sm" mb="xs" gap="xs">
               <Button
@@ -250,26 +383,40 @@ export const MicrotomeControlWidgetView = ({
             </Box>
           </Card>
 
-          {/* Stage positions */}
-          {hasAllPositions && (
-            <div>
-              {axes.map((axis) => (
-                <AxisCard
-                  key={axis}
-                  axis={axis}
-                  range={ranges?.[axis]}
-                  position={positions[axis]}
-                  config={visConfig?.[axis]}
-                  unit={unit}
-                />
-              ))}
-            </div>
-          )}
+          {/* Encoder position over time, to follow the cut stroke */}
+          <EncoderPlot
+            value={asNumber(encoderPosition.data)}
+            count={encoderPosition.count}
+            cutTop={asNumber(prototomeConfig?.ep_cut_top)}
+            cutBottom={asNumber(prototomeConfig?.ep_cut_bottom)}
+          />
         </Stack>
       </Group>
     </div>
   );
 };
+
+// --------------------------------------------------------------------------------
+//  Cut readout
+// --------------------------------------------------------------------------------
+
+type CutReadoutProps = {
+  label: string;
+  value: number | undefined;
+  unit?: string;
+};
+
+const CutReadout = ({ label, value, unit }: CutReadoutProps) => (
+  <Group gap="xs" align="baseline" wrap="nowrap">
+    <Text size="md" c="dimmed">
+      {label}
+    </Text>
+    <Text fz={36} fw={700} lh={1.1}>
+      {readout(value)}
+    </Text>
+    {unit && <Text size="lg">{unit}</Text>}
+  </Group>
+);
 
 // --------------------------------------------------------------------------------
 //  Prototome config form
@@ -365,78 +512,4 @@ const clearEditedFields = () => {
   document
     .querySelectorAll(".edited-field")
     .forEach((el) => el.classList.remove("edited-field"));
-};
-
-// --------------------------------------------------------------------------------
-//  Axis position card
-// --------------------------------------------------------------------------------
-
-type AxisCardProps = {
-  axis: string;
-  position: number;
-  range: number[] | undefined;
-  config: Record<string, unknown> | undefined;
-  unit: string;
-};
-
-const AxisCard = ({ axis, position, range, config, unit }: AxisCardProps) => {
-  const [min, max] = range ?? [0, 0];
-  const color = getAxisColor(axis);
-  return (
-    <Card
-      shadow="xs"
-      padding="xl"
-      radius="md"
-      withBorder
-      className="bg-gray-50"
-    >
-      <Badge
-        size="lg"
-        color={color}
-        variant="filled"
-        className="w-16 text-center"
-        style={{ position: "absolute", top: 10, left: 10 }}
-      >
-        {axis.toUpperCase()}
-      </Badge>
-      <Slider
-        color={color}
-        value={parseFloat(position.toFixed(3))}
-        min={min}
-        max={max}
-        labelAlwaysOn
-        marks={[
-          { value: min, label: `Min: ${min} ${unit}` },
-          { value: max, label: `Max: ${max} ${unit}` },
-          ...Object.entries(config ?? {}).map(([key, value]) => ({
-            value: Number(value),
-            label: `${key}: ${value}`,
-          })),
-        ]}
-        mt="70px"
-        mb="30px"
-        ml="-20px"
-        mr="20px"
-        styles={{
-          label: {
-            top: "calc(100% + 10px)",
-            transform: "translateX(-50%)",
-            whiteSpace: "nowrap",
-          },
-          bar: { backgroundColor: "transparent" },
-          mark: { backgroundColor: color },
-          markLabel: {
-            position: "absolute",
-            transform: "rotate(-45deg)",
-            transformOrigin: "bottom right",
-            textAlign: "center",
-            maxWidth: "55px",
-            fontSize: 10,
-            marginLeft: "0px",
-            marginTop: "-60px",
-          },
-        }}
-      />
-    </Card>
-  );
 };

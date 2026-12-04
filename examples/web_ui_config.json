@@ -6,7 +6,7 @@
   },
   "axis_variable_mapping":{
     "pt_stage_fine": {
-      "axis1": ["retract_piezo_distance"]
+      "axis1": []
     },
     "pt_stage_coarse": {
       "axis2": [

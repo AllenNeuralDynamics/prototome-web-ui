@@ -38,6 +38,17 @@ export const LassoCameraWidgetContract = {
       results: z.record(z.string(), z.record(z.string(), z.unknown())),
       kind: "data",
     },
+    // Partial update of one ROI, in camera image pixels.
+    setRoi: {
+      params: z.object({
+        roi_name: z.string(),
+        roi: z.record(z.string(), z.unknown()).nullable().optional(),
+      }),
+      results: z.record(z.string(), z.unknown()),
+      kind: "action",
+    },
+    // Sent on every ROI change as [window, roi_name, roi].
+    roiChanged: { results: z.unknown(), kind: "channel" },
     setExposure: {
       params: z.object({ key: z.unknown().optional(), value: z.unknown() }),
       results: z.unknown(),

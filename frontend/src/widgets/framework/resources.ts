@@ -39,6 +39,9 @@ export type ChannelResource<T> = {
   data: T | null;
   send: (payload: unknown) => boolean;
   isOpen: boolean;
+  // Messages received so far: tells a message that repeats the last value
+  // from no message at all.
+  count: number;
 };
 
 // For media streams. Bound to a <video> via ref callback.
@@ -69,6 +72,7 @@ export const toChannelResource = <T>(c: ChannelReturn<T>): ChannelResource<T> =>
   data: c.data,
   send: c.send,
   isOpen: c.isOpen,
+  count: c.count,
 });
 
 export const toStreamResource = (s: StreamReturn): StreamResource => ({

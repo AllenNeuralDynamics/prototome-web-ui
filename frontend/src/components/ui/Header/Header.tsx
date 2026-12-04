@@ -55,7 +55,27 @@ export const Header = () => {
           variant={location.pathname === "/pylasso" ? "filled" : "outline"}
           color="blue"
         >
-          PyLasso
+          Left Lasso
+        </Button>
+        <Button
+          component={Link}
+          to="/pylasso-right"
+          variant={
+            location.pathname === "/pylasso-right" ? "filled" : "outline"
+          }
+          color="blue"
+        >
+          Right Lasso
+        </Button>
+        <Button
+          component={Link}
+          to="/state-machines"
+          variant={
+            location.pathname === "/state-machines" ? "filled" : "outline"
+          }
+          color="blue"
+        >
+          State Machines
         </Button>
       </Group>
       <Group>
