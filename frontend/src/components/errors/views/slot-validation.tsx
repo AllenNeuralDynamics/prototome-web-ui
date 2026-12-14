@@ -24,16 +24,20 @@ const LOCATION: Record<SlotIssue["kind"], string> = {
  *  - A slot exists in the widget contract but is missing in the configuration, or vice versa.
  *  - A registered widget type is missing or unknown in the widget registry
  */
-export const SlotValidationErrorView = ({ error }: FallbackProps) => {
-  if (!(error instanceof SlotValidationError)) throw error;
-
+export const SlotValidationDetails = ({
+  issues,
+  knownTypes,
+}: {
+  issues: readonly SlotIssue[];
+  knownTypes: readonly string[];
+}) => {
   return (
     <Container size="lg" py="xl">
       <Stack gap="md">
         <Title order={2}>
           Widget configuration does not match its contract
         </Title>
-        <Alert color="red" title={`${error.issues.length} mismatch(es) found`}>
+        <Alert color="red" title={`${issues.length} mismatch(es) found`}>
           <Text size="sm">
             Each row below is a slot that exists on one side only. Fix it by
             adding the binding to your config, removing the extra binding, or
@@ -51,7 +55,7 @@ export const SlotValidationErrorView = ({ error }: FallbackProps) => {
             </Table.Tr>
           </Table.Thead>
           <Table.Tbody>
-            {error.issues.map((issue, index) => (
+            {issues.map((issue, index) => (
               <Table.Tr key={`${issue.instanceId}-${issue.kind}-${index}`}>
                 <Table.Td>
                   <Code>{issue.instanceId}</Code>
@@ -75,9 +79,14 @@ export const SlotValidationErrorView = ({ error }: FallbackProps) => {
         </Table>
 
         <Text size="sm" c="dimmed">
-          Registered widget types: {error.knownTypes.join(", ") || "(none)"}
+          Registered widget types: {knownTypes.join(", ") || "(none)"}
         </Text>
       </Stack>
     </Container>
   );
+};
+
+export const SlotValidationErrorView = ({ error }: FallbackProps) => {
+  if (!(error instanceof SlotValidationError)) throw error;
+  return <SlotValidationDetails issues={error.issues} knownTypes={error.knownTypes} />;
 };

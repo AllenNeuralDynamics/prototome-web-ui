@@ -1,5 +1,6 @@
 import { useConfig } from '@/hooks/use-config';
-import type { ComponentType } from 'react';
+import { useContext, type ComponentType } from 'react';
+import { WidgetInstanceValidationContext } from './widget-instance-validation';
 import { useBoundResources, type ResourcesForContract } from './binding';
 import type { WidgetContract } from './contract';
 
@@ -21,16 +22,25 @@ export function createWidget<
   // view's props minus the resource keys (createWidget fills those in)
   type PublicProps = Omit<ViewProps, keyof ResourcesForContract<C>> & WidgetProps;
 
-  function Widget(props: PublicProps) {
-    const { instanceId } = props;
+  function BoundWidget(props: PublicProps) {
     const config = useConfig();
-    if (!(instanceId in config.widgets)) {
-      throw new Error(`Widget instance with ID "${instanceId}" is not found in the configuration.`);
-    }
-    const bound = useBoundResources(contract, config.widgets[instanceId].bindings);
+    const bound = useBoundResources(contract, config.widgets[props.instanceId].bindings);
     // Caller props spread last so they override bound resources on name collision.
     // Cast is needed because TS can't prove Omit<X,K> & Pick<X,K> === X through generics.
     return <View {...({ ...bound, ...props } as ViewProps)} />;
+  }
+
+  function Widget(props: PublicProps) {
+    const config = useConfig();
+    const validated = useContext(WidgetInstanceValidationContext);
+    if (!(props.instanceId in config.widgets)) {
+      throw new Error(`Widget instance with ID "${props.instanceId}" is not found in the configuration.`);
+    }
+    if (!validated) {
+      throw new Error('Widgets must be rendered inside a <WidgetGate>.');
+    }
+    if (!validated.has(props.instanceId)) return null;
+    return <BoundWidget {...props} />;
   }
 
   // Lets a registry of widget components derive its contracts instead of listing them again.
