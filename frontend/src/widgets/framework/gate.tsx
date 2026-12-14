@@ -1,62 +1,74 @@
-import { useConfig } from '@/hooks/use-config';
-import { OneLinerGate } from '@/lib/one-liner-router/gate';
-import type {
-  ExpectedMediaStream,
-  ExpectedRPC,
-  ExpectedStream,
-} from '@/lib/one-liner-router/validate-zmq-bindings.ts';
-import type { WidgetContract } from './contract';
-import { validateSlotBindings } from './validate-slots';
+import { useConfig } from "@/hooks/use-config";
+import { useEffect, useMemo } from "react";
+import { OneLinerGate } from "@/lib/one-liner-router/gate";
+import {
+  useRPCsMetadata,
+  useStreamsMetadata,
+} from "@/lib/one-liner-router/metadata";
+import type { WidgetContract } from "./contract";
+import type { SlotValidationError } from "./errors";
+import type { BindingValidationError } from "@/lib/one-liner-router/errors";
+import {
+  WidgetInstanceValidationContext,
+  validateWidgetInstances,
+} from "./widget-instance-validation";
+
+export type WidgetValidationErrors = {
+  slotError: SlotValidationError | null;
+  bindingErrors: ReadonlyMap<string, BindingValidationError>;
+};
 
 type WidgetGateProps = {
   registry: Readonly<Record<string, WidgetContract>>;
   children: React.ReactNode;
+  /** May return cleanup to remove error UI when validation changes or the gate unmounts. */
+  onValidationError?: (errors: WidgetValidationErrors) => void | (() => void);
 };
 
 /**
- * WidgetGate is responsible for retrieving all unique slots from each widget's configuration
- * as well as the expected params/results schema from the widget's contract.
- *
- * The responsibility of this function is to retrieve all necessary WIDGET-related data
- * for the OneLinerGate to perform validation and eventual binding.
+ * Validate configured instances against contracts and backend metadata. Only
+ * passing instance IDs and their transport requirements reach the widget tree.
  */
-export const WidgetGate = ({ registry, children }: WidgetGateProps) => {
+export const WidgetGate = ({
+  registry,
+  children,
+  onValidationError,
+}: WidgetGateProps) => {
   // Get config (mapping of slot resources to zmq call_names)
   const config = useConfig();
+  const { data: rpcs } = useRPCsMetadata();
+  const { data: streams } = useStreamsMetadata();
 
-  const expectedStreams: Array<ExpectedStream | ExpectedMediaStream> = [];
-  const expectedRPCs: Array<ExpectedRPC> = [];
+  // validate widget instances and get all errors
+  const {
+    validIds,
+    slotError,
+    bindingErrors,
+    expectedRPCs,
+    expectedStreams,
+  } = useMemo(
+    () => validateWidgetInstances(registry, config.widgets, rpcs, streams),
+    [registry, config.widgets, rpcs, streams],
+  );
 
-  validateSlotBindings(registry, config.widgets);
+  useEffect(() => {
+    // If there are no validation errors, do nothing
+    if (!slotError && bindingErrors.size === 0) return;
 
-  // Iterate over each widget instance and grab the expected RPCs and streams the widget requires
-  for (const [, widget] of Object.entries(config.widgets)) {
-    const contract = registry[widget.type];
-    for (const [slot, slotSpec] of Object.entries(contract.slots)) {
-      if (slotSpec.kind === 'data' || slotSpec.kind === 'action') {
-        expectedRPCs.push({
-          name: widget.bindings[slot],
-          params: slotSpec.params,
-          results: slotSpec.results,
-        });
-      } else if (slotSpec.kind === 'channel') {
-        expectedStreams.push({
-          name: widget.bindings[slot],
-          results: slotSpec.results,
-        });
-      } else if (slotSpec.kind === 'video') {
-        expectedStreams.push({
-          name: widget.bindings[slot],
-          results: slotSpec.results,
-          kind: 'video',
-        });
-      }
-    }
-  }
+    // Call the onValidationError callback with the current errors, if provided
+    return onValidationError?.({ slotError: slotError, bindingErrors });
+  }, [onValidationError, slotError, bindingErrors]);
 
   return (
-    <OneLinerGate expectedRPCs={expectedRPCs} expectedStreams={expectedStreams}>
-      {children}
-    </OneLinerGate>
+    // Provide the set of valid widget instance IDs to the widget tree via context
+    <WidgetInstanceValidationContext.Provider value={validIds}>
+      <OneLinerGate
+        expectedRPCs={expectedRPCs}
+        expectedStreams={expectedStreams}
+        validate={false}
+      >
+        {children}
+      </OneLinerGate>
+    </WidgetInstanceValidationContext.Provider>
   );
 };

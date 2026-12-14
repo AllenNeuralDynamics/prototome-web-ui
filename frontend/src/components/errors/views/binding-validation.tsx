@@ -36,6 +36,41 @@ const toJson = (value: unknown): string => {
   }
 };
 
+export const BindingIssues = ({ issues }: { issues: readonly BindingIssue[] }) => (
+  <Accordion variant="separated" multiple>
+    {issues.map((issue, index) => (
+      <Accordion.Item
+        key={`${issue.name}-${issue.kind}-${index}`}
+        value={`${index}`}
+      >
+        <Accordion.Control>
+          <Text size="sm">
+            <Code>{issue.name}</Code> — {SUMMARY[issue.kind]}
+          </Text>
+        </Accordion.Control>
+        <Accordion.Panel>
+          {"expected" in issue ? (
+            <Stack gap="xs">
+              <Text size="sm" fw={600}>
+                Expected (contract)
+              </Text>
+              <Code block>{toJson(issue.expected)}</Code>
+              <Text size="sm" fw={600}>
+                Actual (backend)
+              </Text>
+              <Code block>{toJson(issue.actual)}</Code>
+            </Stack>
+          ) : (
+            <Text size="sm" c="dimmed">
+              No endpoint with this name was advertised by the backend.
+            </Text>
+          )}
+        </Accordion.Panel>
+      </Accordion.Item>
+    ))}
+  </Accordion>
+);
+
 /**
  * ZMQ Binding Validation Error View Component
  *
@@ -60,38 +95,7 @@ export const BindingValidationErrorView = ({ error }: FallbackProps) => {
           </Text>
         </Alert>
 
-        <Accordion variant="separated" multiple>
-          {error.issues.map((issue, index) => (
-            <Accordion.Item
-              key={`${issue.name}-${issue.kind}-${index}`}
-              value={`${index}`}
-            >
-              <Accordion.Control>
-                <Text size="sm">
-                  <Code>{issue.name}</Code> — {SUMMARY[issue.kind]}
-                </Text>
-              </Accordion.Control>
-              <Accordion.Panel>
-                {"expected" in issue ? (
-                  <Stack gap="xs">
-                    <Text size="sm" fw={600}>
-                      Expected (contract)
-                    </Text>
-                    <Code block>{toJson(issue.expected)}</Code>
-                    <Text size="sm" fw={600}>
-                      Actual (backend)
-                    </Text>
-                    <Code block>{toJson(issue.actual)}</Code>
-                  </Stack>
-                ) : (
-                  <Text size="sm" c="dimmed">
-                    No endpoint with this name was advertised by the backend.
-                  </Text>
-                )}
-              </Accordion.Panel>
-            </Accordion.Item>
-          ))}
-        </Accordion>
+        <BindingIssues issues={error.issues} />
       </Stack>
     </Container>
   );
